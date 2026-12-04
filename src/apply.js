@@ -61,8 +61,8 @@ async function applyTheme(theme) {
 
   // 2. Widgets
   if (theme.rainmeter.mode === 'layout') {
-    await desktop.hideDesktop();
-    log(true, 'Widgets do Vitral escondidos');
+    await desktop.applyDesktopTheme(theme);
+    log(true, 'Widgets do Vitral escondidos (as caixas continuam)');
     if (theme.rainmeter.layout) {
       await rm.loadLayout(theme.rainmeter.layout).then(
         () => log(true, `Rainmeter: layout "${theme.rainmeter.layout}"`),

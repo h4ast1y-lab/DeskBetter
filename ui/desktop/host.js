@@ -7,6 +7,7 @@ import * as calendario from './widgets/calendario.mjs';
 import * as saudacao from './widgets/saudacao.mjs';
 import * as galeria from './widgets/galeria.mjs';
 import * as player from './widgets/player.mjs';
+import * as caixa from './widgets/caixa.mjs';
 
 const WIDGETS = {
   Painel: { render() {} },
@@ -60,10 +61,10 @@ function look(name, theme, acrylic) {
   return { bg: rgba(c.glass, solid(alpha)), edge };
 }
 
-function paint(name) {
+// Desenha uma janela: fundo de vidro do tema e o conteúdo do widget (ou da caixa).
+function paint(name, spec, widget, extra = {}) {
   const entry = open.get(name);
-  const { theme, glassMode, cards, layout } = current;
-  const spec = cards[name];
+  const { theme, glassMode, layout } = current;
   if (!entry || !spec || entry.win.closed) return;
   entry.timers.forEach(clearInterval);
   entry.timers = [];
@@ -81,6 +82,8 @@ function paint(name) {
     '--card-text': c.cardText,
     '--card-text-soft': rgba(c.cardText, 0.6),
     '--card-text-line': rgba(c.cardText, 0.47),
+    '--chip': rgba(c.text, 0.1),
+    '--accent-soft': rgba(c.accent, 0.22),
   };
   for (const [k, v] of Object.entries(vars)) doc.documentElement.style.setProperty(k, v);
 
@@ -114,31 +117,73 @@ function paint(name) {
       entry.media.push(fn);
       if (lastMedia) fn(lastMedia);
     },
+    ...extra,
   };
   try {
-    WIDGETS[name].render(content, theme, ctx);
+    widget.render(content, theme, ctx);
   } catch (e) {
     console.error(`Widget ${name}: ${e.message}`);
   }
 }
 
+const isBox = (name) => name.startsWith('caixa:');
+const stale = (entry, glass) => entry.glass !== glass || entry.win.closed;
+
 async function apply(payload) {
   current = payload;
   const want = payload.cards || {};
+  let opened = false;
   for (const [name, entry] of [...open]) {
-    if (!want[name] || entry.glass !== payload.glassMode || entry.win.closed) await closeCard(name);
+    if (!isBox(name) && (!want[name] || stale(entry, payload.glassMode))) await closeCard(name);
   }
-  if (!payload.theme) return;
   for (const [name, spec] of Object.entries(want)) {
     if (!WIDGETS[name]) continue;
+    if (!open.has(name)) {
+      await openCard(name, spec);
+      opened = true;
+    }
+    paint(name, spec, WIDGETS[name]);
+  }
+  // Janela aberta depois fica por cima: as caixas são reabertas para continuar acima dos widgets.
+  if (boxesData) await applyBoxes(boxesData, opened);
+}
+
+// ---------- caixas ----------
+let boxesData = null; // { boxes, items, cards, cell }
+let dragging = null; // item sendo arrastado entre janelas
+const drag = { get: () => dragging, set: (v) => { dragging = v; } };
+
+// Ícones já pedidos ficam guardados aqui, para redesenhar uma caixa sem piscar.
+const icons = new Map();
+const boxApi = {
+  ...api.desktop,
+  itemIcon(id) {
+    if (!icons.has(id)) icons.set(id, api.desktop.itemIcon(id));
+    return icons.get(id);
+  },
+};
+
+async function applyBoxes(data, reopen = false) {
+  boxesData = data;
+  for (const id of icons.keys()) if (!data.items[id]) icons.delete(id);
+  if (!current?.theme) return;
+  for (const [name, entry] of [...open]) {
+    if (isBox(name) && (reopen || !data.cards[name] || stale(entry, current.glassMode))) await closeCard(name);
+  }
+  for (const box of data.boxes) {
+    const name = `caixa:${box.id}`;
+    const spec = data.cards[name];
+    if (!spec) continue;
     if (!open.has(name)) await openCard(name, spec);
-    paint(name);
+    paint(name, spec, caixa, { api: boxApi, box, items: data.items, cell: data.cell, drag });
   }
 }
 
-api.desktop.onTheme((payload) => {
-  queue = queue.then(() => apply(payload)).catch((e) => console.error(`Área de trabalho: ${e.message}`));
-});
+const enqueue = (fn) => {
+  queue = queue.then(fn).catch((e) => console.error(`Área de trabalho: ${e.message}`));
+};
+api.desktop.onTheme((payload) => enqueue(() => apply(payload)));
+api.desktop.onBoxes((data) => enqueue(() => applyBoxes(data)));
 
 api.media.onChange((np) => {
   lastMedia = np;

@@ -49,13 +49,43 @@ function pin(win) {
   if (progman) w32.setOwner(w32.hwndOf(win), progman);
 }
 
+// "Minimizar tudo" do Windows (Win+M) minimiza até janelas sem botão de minimizar:
+// o cartão volta na hora, sem pegar o foco. onRestored: chamado depois que ele volta.
+function keepRestored(win, onRestored) {
+  win.on('minimize', () => setTimeout(() => {
+    if (win.isDestroyed()) return;
+    win.showInactive();
+    if (onRestored) onRestored();
+  }, 0));
+}
+
+// Cartão novo ou que voltou de minimizado fica por cima de tudo. Mandando um a um para o
+// fundo, do último aberto ao primeiro, eles ficam logo acima da área de trabalho (o Windows
+// não deixa passar do Progman, que é o dono) e as caixas continuam acima dos widgets.
+// names vai de baixo para cima (ordem de abertura).
+const bottomOrder = (names) => [...names].reverse();
+
+function restack() {
+  const alive = new Map([...wins].filter(([, w]) => !w.isDestroyed()));
+  const w32 = native();
+  for (const name of bottomOrder([...alive.keys()])) w32.sendToBottom(w32.hwndOf(alive.get(name)));
+}
+
+let restackTimer = null;
+function scheduleRestack() {
+  clearTimeout(restackTimer);
+  restackTimer = setTimeout(restack, 100);
+}
+
 // Chamado no did-create-window: prende a janela e aplica cantos e cliques.
 function adopt(win, name) {
   wins.set(name, win);
   win.on('closed', () => { if (wins.get(name) === win) wins.delete(name); });
+  keepRestored(win, scheduleRestack);
   pin(win);
   const spec = specs.get(name);
   if (spec) applyShape(win, spec);
+  scheduleRestack();
 }
 
 // Registra ou atualiza um cartão. Antes de abrir: guarda as opções; depois: reposiciona.
@@ -111,4 +141,7 @@ function startRepinLoop(onRestart) {
   repinTimer = setInterval(() => r.tick(), 5000);
 }
 
-module.exports = { openOptions, optionsFor, adopt, setCard, forgetCard, setMode, getMode, createRepinner, startRepinLoop, repinAll };
+// A janela de um cartão (para ancorar menus).
+const windowOf = (name) => { const w = wins.get(name); return w && !w.isDestroyed() ? w : undefined; };
+
+module.exports = { keepRestored, bottomOrder, windowOf, openOptions, optionsFor, adopt, setCard, forgetCard, setMode, getMode, createRepinner, startRepinLoop, repinAll };

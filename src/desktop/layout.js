@@ -67,4 +67,35 @@ function cardSpecs(widgets, links, layout) {
   return out;
 }
 
-module.exports = { REF, CARDS, BOX, computeLayout, cardRect, boxesRow, lateralHeight, cardSpecs };
+const ICON_PX = { pequeno: 48, medio: 64, grande: 96 };
+const BOX_PAD = 10;
+const BOX_MAX_HEIGHT = 480;
+
+// Tamanho de cada ícone numa caixa: ícone + 28 px de largura e + 40 px de altura (nome em 2 linhas).
+function boxCell(iconSize) {
+  const px = ICON_PX[iconSize] || ICON_PX.medio;
+  const w = px + 28;
+  return { px, w, h: px + 40, cols: Math.max(1, Math.floor((BOX.width - 2 * BOX_PAD) / w)) };
+}
+
+// Janela de cada caixa: linha no topo, à direita. Fechada só mostra a barra do título;
+// aberta cresce com os itens até 480 px (depois rola).
+function boxSpecs(boxes, layout, iconSize) {
+  const cell = boxCell(iconSize);
+  const row = boxesRow(boxes.length, layout);
+  const out = {};
+  boxes.forEach((b, i) => {
+    const rows = Math.max(1, Math.ceil(b.items.length / cell.cols));
+    const h = b.collapsed ? BOX.collapsedHeight
+      : Math.min(BOX_MAX_HEIGHT, BOX.collapsedHeight + 2 * BOX_PAD + rows * cell.h);
+    out[`caixa:${b.id}`] = {
+      rect: { x: row[i].x, y: row[i].y, width: row[i].width, height: Math.round(h * layout.scale) },
+      radius: BOX.radius * layout.scale,
+      blur: true,
+      clickThrough: false,
+    };
+  });
+  return out;
+}
+
+module.exports = { REF, CARDS, BOX, computeLayout, cardRect, boxesRow, lateralHeight, cardSpecs, boxCell, boxSpecs };

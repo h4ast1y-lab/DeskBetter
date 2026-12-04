@@ -120,3 +120,39 @@ button {
   font-family: 'Segoe Fluent Icons', 'Segoe MDL2 Assets'; font-size: 16px;
 }
 .player .botoes button:hover { background: rgba(0, 0, 0, .08); }
+
+/* ---------- caixas ---------- */
+.caixa { display: flex; flex-direction: column; height: 100%; color: var(--text); }
+.caixa .barra {
+  height: 36px; flex: none; display: flex; align-items: center; gap: 8px;
+  padding: 0 12px 0 16px; cursor: pointer; font-size: 14px; font-weight: 700;
+}
+.caixa .barra .nome { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.caixa .barra .conta {
+  font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 9px;
+  background: var(--chip); min-width: 24px; text-align: center;
+}
+.caixa .barra .seta { display: grid; place-items: center; opacity: .75; }
+.caixa .barra .seta svg { width: 16px; height: 16px; transition: transform .2s ease; }
+.caixa.fechada .barra .seta svg { transform: rotate(-90deg); }
+.caixa .barra:hover { background: var(--chip); }
+.caixa .grade {
+  flex: 1; min-height: 0; overflow-y: auto; padding: 10px 6px 10px 10px;
+  display: grid; grid-template-columns: repeat(auto-fill, var(--cel-w)); grid-auto-rows: var(--cel-h);
+  justify-content: center; align-content: start;
+  border-top: 1px solid var(--chip);
+}
+.caixa.alvo .grade, .caixa.fechada.alvo .barra { background: var(--accent-soft); }
+.caixa .item { display: flex; flex-direction: column; align-items: center; padding-top: 6px; border-radius: 10px; }
+.caixa .item:hover { background: var(--chip); }
+.caixa .item.sel { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.caixa .item.arrastando { opacity: .4; }
+.caixa .icone { width: var(--icone); height: var(--icone); object-fit: contain; flex: none; }
+.caixa .rotulo {
+  margin-top: 4px; width: calc(var(--cel-w) - 8px);
+  font-size: 12px; font-weight: 500; line-height: 15px; text-align: center; word-break: break-word;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.caixa .vazia { grid-column: 1 / -1; align-self: center; text-align: center; font-size: 13px; opacity: .6; padding-top: 30px; }
+.caixa .grade::-webkit-scrollbar { width: 4px; }
+.caixa .grade::-webkit-scrollbar-thumb { background: var(--chip); border-radius: 2px; }

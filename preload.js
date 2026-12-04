@@ -17,6 +17,13 @@ if (location.protocol === 'vitral:') {
       siteIcon: (url) => ipcRenderer.invoke('desktop:siteIcon', url),
       gallery: () => ipcRenderer.invoke('desktop:gallery'),
       openGallery: () => ipcRenderer.invoke('desktop:openGallery'),
+      getBoxes: () => ipcRenderer.invoke('boxes:get'),
+      onBoxes: (fn) => ipcRenderer.on('boxes:state', (_e, data) => fn(data)),
+      updateBoxes: (op) => ipcRenderer.invoke('boxes:update', op),
+      itemIcon: (id) => ipcRenderer.invoke('boxes:icon', id),
+      openItem: (id) => ipcRenderer.invoke('boxes:open', id),
+      itemMenu: (id) => ipcRenderer.invoke('boxes:itemMenu', id),
+      boxMenu: (id) => ipcRenderer.invoke('boxes:boxMenu', id),
     },
     media,
   });

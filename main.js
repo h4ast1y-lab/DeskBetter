@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
+const { spawn } = require('child_process');
 const { app, BrowserWindow, Tray, Menu, ipcMain, dialog, protocol, net, shell } = require('electron');
 
 const themes = require('./src/themes');
@@ -12,6 +13,7 @@ const { applyTheme, siteIcon, galleryImages } = require('./src/apply');
 const desktop = require('./src/desktop');
 const surface = require('./src/desktop/surface');
 const { isWebUrl } = require('./src/desktop/safe');
+const { itemIcon } = require('./src/desktop/itemIcons');
 
 const UI_DIR = path.join(__dirname, 'ui');
 const WIDGETS = [
@@ -199,6 +201,74 @@ function registerDesktopIpc() {
     const folder = desktop.currentTheme()?.galleryFolder;
     if (fromHost(e) && folder) shell.openPath(folder);
   });
+  registerBoxIpc(fromHost);
+}
+
+// ---------- caixas ----------
+const fromVitral = (e) => desktop.isHost(e.sender) || (win && !win.isDestroyed() && e.sender === win.webContents);
+const boxItem = (id) => desktop.boxService()?.item(id);
+
+function openItem(item) {
+  if (!item) return;
+  if (item.kind === 'recycle') {
+    spawn('explorer.exe', ['shell:RecycleBinFolder'], { detached: true, stdio: 'ignore' }).unref();
+  } else {
+    shell.openPath(item.path);
+  }
+}
+
+async function trashItem(item) {
+  const { response } = await dialog.showMessageBox({
+    type: 'warning',
+    title: 'Vitral',
+    message: `Mover "${item.name}" para a Lixeira?`,
+    detail: 'O item sai da área de trabalho. Dá para recuperá-lo abrindo a Lixeira.',
+    buttons: ['Mover para a Lixeira', 'Cancelar'],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+  });
+  if (response === 0) await shell.trashItem(item.path).catch((err) => dialog.showErrorBox('Vitral', err.message));
+}
+
+// Renomear, criar e apagar caixas ficam na aba Caixas do Vitral.
+function openBoxesTab(action, boxId) {
+  showWindow();
+  win?.webContents.send('open-tab', { tab: 'caixas', action, boxId });
+}
+
+function registerBoxIpc(fromHost) {
+  ipcMain.handle('boxes:get', (e) => (fromHost(e) ? desktop.getBoxes() : fromVitral(e) ? desktop.boxService()?.state() : null));
+  ipcMain.handle('boxes:update', (e, op) => (fromVitral(e) ? desktop.boxService()?.update(op) : null));
+  ipcMain.handle('boxes:icon', async (e, id) => {
+    if (!fromHost(e)) return null;
+    const file = await itemIcon(boxItem(id)).catch(() => null);
+    return file ? vfileUrl(file) : null;
+  });
+  ipcMain.handle('boxes:open', (e, id) => { if (fromHost(e)) openItem(boxItem(id)); });
+  ipcMain.handle('boxes:itemMenu', (e, id) => {
+    const item = boxItem(id);
+    const svc = desktop.boxService();
+    if (!fromHost(e) || !item) return;
+    const box = svc.boxOf(id);
+    const recycle = item.kind === 'recycle';
+    Menu.buildFromTemplate([
+      { label: 'Abrir', click: () => openItem(item) },
+      { label: 'Mostrar no Explorador', enabled: !recycle, click: () => shell.showItemInFolder(item.path) },
+      { type: 'separator' },
+      { label: 'Mover para a Lixeira…', enabled: !recycle, click: () => trashItem(item) },
+      { label: 'Tirar da caixa', enabled: !!box && box.id !== 'novos', click: () => svc.update({ type: 'move', itemId: id, toBoxId: 'novos' }) },
+    ]).popup({ window: surface.windowOf(`caixa:${box?.id}`) });
+  });
+  ipcMain.handle('boxes:boxMenu', (e, id) => {
+    if (!fromHost(e)) return;
+    Menu.buildFromTemplate([
+      { label: 'Renomear…', click: () => openBoxesTab('rename', id) },
+      { label: 'Nova caixa…', click: () => openBoxesTab('create', id) },
+      { type: 'separator' },
+      { label: 'Apagar caixa…', enabled: id !== 'novos', click: () => openBoxesTab('delete', id) },
+    ]).popup({ window: surface.windowOf(`caixa:${id}`) });
+  });
 }
 
 // Quando o Explorador reinicia, o Wallpaper Engine às vezes fica sem desenhar o papel de parede.
@@ -210,19 +280,24 @@ function reapplyWallpaper() {
   }, 3000);
 }
 
-// Ao abrir, volta a mostrar os widgets do tema ativo (o papel de parede o Wallpaper Engine já guarda).
+// Ao abrir, volta a mostrar os widgets e as caixas do tema ativo (o papel de parede o Wallpaper
+// Engine já guarda). Sem tema ativo, mostra só as caixas, com as cores padrão.
 async function restoreActiveTheme() {
-  const theme = themes.list().find((t) => t.id === readSettings().activeTheme);
-  if (!theme || theme.rainmeter.mode === 'layout') return;
-  await rm.deactivateSuite().catch(() => {});
-  await desktop.applyDesktopTheme(theme);
+  const active = themes.list().find((t) => t.id === readSettings().activeTheme);
+  if (active && active.rainmeter.mode !== 'layout') await rm.deactivateSuite().catch(() => {});
+  await desktop.applyDesktopTheme(active || { ...themes.defaults(), rainmeter: { mode: 'layout', layout: '' } });
 }
 
 app.whenReady().then(async () => {
   registerProtocols();
   registerIpc();
   media.start();
-  await desktop.startDesktop({ preload: path.join(__dirname, 'preload.js'), onExplorerRestart: reapplyWallpaper });
+  await desktop.startDesktop({
+    preload: path.join(__dirname, 'preload.js'),
+    onExplorerRestart: reapplyWallpaper,
+    boxDirs: [app.getPath('desktop'), path.join(process.env.PUBLIC || 'C:\\Users\\Public', 'Desktop')],
+    boxFile: path.join(app.getPath('userData'), 'boxes.json'),
+  });
   createWindow();
   await createTray();
   // Para testes: VITRAL_APPLY=id-do-tema aplica o tema ao abrir e mostra o resultado.

@@ -37,6 +37,7 @@ const HWND_BOTTOM = 1;
 const SWP_NOSIZE = 0x1;
 const SWP_NOMOVE = 0x2;
 const SWP_NOACTIVATE = 0x10;
+const SWP_NOOWNERZORDER = 0x200;
 const WCA_ACCENT_POLICY = 19;
 const DWMWA_WINDOW_CORNER_PREFERENCE = 33;
 const CORNERS = { none: 1, round: 2, small: 3 };
@@ -60,8 +61,9 @@ function setOwner(hwnd, owner) {
   SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, owner);
 }
 
+// Manda para o fundo sem mexer em posição, tamanho, foco nem na janela dona.
 function sendToBottom(hwnd) {
-  SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+  SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
 }
 
 // state: 0 = nenhum, 3 = desfoque, 4 = acrílico. abgr: cor da película (alfa no byte alto).

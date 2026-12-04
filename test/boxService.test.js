@@ -1,0 +1,105 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { createBoxService } = require('../src/desktop/boxService');
+const store = require('../src/desktop/boxStore');
+
+function setup() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vitral-servico-'));
+  const desk = path.join(root, 'Desktop');
+  fs.mkdirSync(desk);
+  fs.writeFileSync(path.join(desk, 'Steam.lnk'), 'x');
+  fs.writeFileSync(path.join(desk, 'notas.txt'), 'x');
+  const file = path.join(root, 'dados', 'boxes.json');
+  return { desk, file };
+}
+
+const idOf = (desk, name) => path.join(desk, name).toLowerCase();
+const box = (state, id) => state.boxes.find((b) => b.id === id);
+
+test('ao iniciar, tudo o que existe vai para Novos e é salvo', () => {
+  const { desk, file } = setup();
+  const svc = createBoxService({ dirs: [desk], file });
+  svc.start();
+  try {
+    const items = [...box(svc.state(), 'novos').items];
+    assert.deepEqual(items.sort(),[idOf(desk, 'notas.txt'), idOf(desk, 'Steam.lnk'), '::lixeira'].sort());
+    assert.deepEqual(store.load(file), svc.state());
+    assert.equal(svc.item(idOf(desk, 'Steam.lnk')).name, 'Steam');
+  } finally {
+    svc.stop();
+  }
+});
+
+test('ao abrir de novo, cada item continua na caixa e na posição em que estava', () => {
+  const { desk, file } = setup();
+  const steam = idOf(desk, 'Steam.lnk');
+  const notas = idOf(desk, 'notas.txt');
+  store.save(file, {
+    boxes: [
+      { id: 'novos', name: 'Novos', collapsed: false, items: [notas, '::lixeira'] },
+      { id: 'jogos', name: 'Jogos', collapsed: true, items: [steam] },
+    ],
+  });
+  const svc = createBoxService({ dirs: [desk], file });
+  svc.start();
+  try {
+    assert.deepEqual(box(svc.state(), 'jogos').items, [steam]);
+    assert.deepEqual(box(svc.state(), 'novos').items, [notas, '::lixeira']);
+    assert.equal(box(svc.state(), 'jogos').collapsed, true);
+  } finally {
+    svc.stop();
+  }
+});
+
+test('criar, mover, recolher, renomear e apagar', () => {
+  const { desk, file } = setup();
+  const svc = createBoxService({ dirs: [desk], file });
+  svc.start();
+  try {
+    svc.update({ type: 'create', name: 'Jogos' });
+    svc.update({ type: 'move', itemId: idOf(desk, 'Steam.lnk'), toBoxId: 'jogos', index: 0 });
+    assert.deepEqual(box(svc.state(), 'jogos').items, [idOf(desk, 'Steam.lnk')]);
+    svc.update({ type: 'toggle', id: 'jogos' });
+    assert.equal(box(svc.state(), 'jogos').collapsed, true);
+    svc.update({ type: 'rename', id: 'jogos', name: 'Games' });
+    assert.equal(box(svc.state(), 'jogos').name, 'Games');
+    assert.deepEqual(store.load(file), svc.state());
+    svc.update({ type: 'delete', id: 'jogos' });
+    assert.equal(box(svc.state(), 'jogos'), undefined);
+    assert.ok(box(svc.state(), 'novos').items.includes(idOf(desk, 'Steam.lnk')));
+  } finally {
+    svc.stop();
+  }
+});
+
+test('pedido estranho não muda nada', () => {
+  const { desk, file } = setup();
+  const svc = createBoxService({ dirs: [desk], file });
+  svc.start();
+  try {
+    const before = svc.state();
+    assert.deepEqual(svc.update({ type: 'qualquer' }), before);
+    assert.deepEqual(svc.update({ type: 'move', itemId: 'c:\\fantasma.txt', toBoxId: 'novos' }), before);
+    assert.deepEqual(svc.update(null), before);
+  } finally {
+    svc.stop();
+  }
+});
+
+test('arquivo novo na área de trabalho aparece em Novos e avisa', async () => {
+  const { desk, file } = setup();
+  let changes = 0;
+  const svc = createBoxService({ dirs: [desk], file, onChange: () => { changes++; } });
+  svc.start();
+  try {
+    fs.writeFileSync(path.join(desk, 'Teste Vitral.txt'), 'x');
+    await new Promise((r) => setTimeout(r, 1000));
+    assert.ok(box(svc.state(), 'novos').items.includes(idOf(desk, 'Teste Vitral.txt')));
+    assert.ok(changes >= 1);
+  } finally {
+    svc.stop();
+  }
+});
