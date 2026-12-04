@@ -14,6 +14,8 @@ const desktop = require('./src/desktop');
 const surface = require('./src/desktop/surface');
 const { isWebUrl } = require('./src/desktop/safe');
 const { itemIcon } = require('./src/desktop/itemIcons');
+const { createIconsGuard } = require('./src/desktop/iconsGuard');
+const w32 = require('./src/native/win32');
 
 const UI_DIR = path.join(__dirname, 'ui');
 const WIDGETS = [
@@ -28,8 +30,11 @@ const WIDGETS = [
 let win = null;
 let tray = null;
 let quitting = false;
+let icons = null; // guarda dos ícones do Windows
 
-if (!app.requestSingleInstanceLock()) app.quit();
+// Uma segunda cópia só chama a primeira e sai, sem tocar na área de trabalho nem nos ícones.
+const isPrimary = app.requestSingleInstanceLock();
+if (!isPrimary) app.quit();
 app.on('second-instance', () => showWindow());
 
 protocol.registerSchemesAsPrivileged([
@@ -108,9 +113,55 @@ async function createTray() {
   refreshTrayMenu();
 }
 
+// ---------- ícones do Windows e início com o Windows ----------
+// Os ícones ficam escondidos enquanto as caixas estão na tela. Um vigia separado os devolve se
+// o Vitral cair; ao sair (ou ao desligar o PC) o próprio Vitral os devolve.
+function startIconsGuard() {
+  const flagFile = path.join(app.getPath('userData'), 'icones-escondidos.flag');
+  icons = createIconsGuard({ setVisible: (v) => w32.setDesktopIconsVisible(v), flagFile });
+  icons.recoverIfNeeded(); // a última sessão terminou sem devolver os ícones
+  spawn(process.execPath, [path.join(__dirname, 'src', 'watchdog.js'), String(process.pid), flagFile], {
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: true,
+  }).unref();
+  showWindowsIcons(!!readSettings().showWindowsIcons);
+}
+
+// true: ícones do Windows à vista e caixas desligadas; false: o contrário.
+function showWindowsIcons(show) {
+  desktop.setBoxesEnabled(!show);
+  if (show) icons.restore();
+  else icons.hide();
+}
+
+function setWindowsIcons(show) {
+  writeSettings({ showWindowsIcons: show });
+  showWindowsIcons(show);
+  refreshTrayMenu();
+}
+
+// Ao entrar no Windows o Vitral abre só na bandeja, sem a janela do editor.
+const loginItem = () => ({ path: process.execPath, args: [app.getAppPath(), '--hidden'] });
+const startsWithWindows = () => app.getLoginItemSettings(loginItem()).openAtLogin;
+
+function setStartWithWindows(on) {
+  app.setLoginItemSettings({ openAtLogin: !!on, ...loginItem() });
+  refreshTrayMenu();
+}
+
+// Ligado por padrão uma única vez; se o usuário desmarcar, fica desmarcado.
+function applyStartDefault() {
+  if (readSettings().startDefaultApplied) return;
+  setStartWithWindows(true);
+  writeSettings({ startDefaultApplied: true });
+}
+
 function refreshTrayMenu() {
   if (!tray) return;
-  const active = readSettings().activeTheme;
+  const s = readSettings();
+  const active = s.activeTheme;
   const items = themes.list().map((t) => ({
     label: t.name,
     type: 'radio',
@@ -122,6 +173,9 @@ function refreshTrayMenu() {
     { type: 'separator' },
     { label: 'Aplicar tema', enabled: false },
     ...items,
+    { type: 'separator' },
+    { label: 'Mostrar ícones do Windows', type: 'checkbox', checked: !!s.showWindowsIcons, click: (item) => setWindowsIcons(item.checked) },
+    { label: 'Iniciar com o Windows', type: 'checkbox', checked: startsWithWindows(), click: (item) => setStartWithWindows(item.checked) },
     { type: 'separator' },
     { label: 'Sair', click: () => { quitting = true; app.quit(); } },
   ]));
@@ -234,7 +288,10 @@ async function trashItem(item) {
 // Renomear, criar e apagar caixas ficam na aba Caixas do Vitral.
 function openBoxesTab(action, boxId) {
   showWindow();
-  win?.webContents.send('open-tab', { tab: 'caixas', action, boxId });
+  // Aberto escondido (início com o Windows), o editor acabou de ser criado: espera a página.
+  const send = () => win.webContents.send('open-tab', { tab: 'caixas', action, boxId });
+  if (win.webContents.isLoading()) win.webContents.once('did-finish-load', send);
+  else send();
 }
 
 function registerBoxIpc(fromHost) {
@@ -289,21 +346,29 @@ async function restoreActiveTheme() {
 }
 
 app.whenReady().then(async () => {
+  if (!isPrimary) return;
   registerProtocols();
   registerIpc();
   media.start();
   await desktop.startDesktop({
     preload: path.join(__dirname, 'preload.js'),
     onExplorerRestart: reapplyWallpaper,
+    onSessionEnd: () => icons?.restore(),
     boxDirs: [app.getPath('desktop'), path.join(process.env.PUBLIC || 'C:\\Users\\Public', 'Desktop')],
     boxFile: path.join(app.getPath('userData'), 'boxes.json'),
   });
-  createWindow();
+  startIconsGuard();
+  applyStartDefault();
+  if (!process.argv.includes('--hidden')) createWindow();
   await createTray();
   // Para testes: VITRAL_APPLY=id-do-tema aplica o tema ao abrir e mostra o resultado.
   if (process.env.VITRAL_APPLY) console.log(JSON.stringify(await doApply(process.env.VITRAL_APPLY)));
   else await restoreActiveTheme();
 });
 
-app.on('before-quit', () => { quitting = true; media.stop(); });
+app.on('before-quit', () => {
+  quitting = true;
+  media.stop();
+  icons?.restore();
+});
 app.on('window-all-closed', (e) => e.preventDefault());

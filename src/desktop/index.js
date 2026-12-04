@@ -17,6 +17,7 @@ let cards = {}; // widgets
 let boxCards = {}; // caixas
 let layout = null;
 let boxes = null; // serviço das caixas
+let boxesOn = true; // desligadas quando o usuário prefere os ícones do Windows
 
 const currentLayout = () => computeLayout(screen.getPrimaryDisplay().bounds);
 const widgetsOn = (t) => !!t && t.rainmeter?.mode !== 'layout';
@@ -29,7 +30,7 @@ function send(channel, payload) {
 function boxesPayload() {
   const state = boxes.state();
   const iconSize = theme?.boxes?.iconSize || 'medio';
-  const next = boxSpecs(state.boxes, layout, iconSize);
+  const next = boxesOn ? boxSpecs(state.boxes, layout, iconSize) : {};
   for (const name of Object.keys(boxCards)) if (!next[name]) surface.forgetCard(name);
   for (const [name, spec] of Object.entries(next)) surface.setCard(name, spec);
   boxCards = next;
@@ -79,15 +80,23 @@ function checkGlass() {
   if (theme) applyDesktopTheme(theme);
 }
 
+// Liga ou desliga as janelas das caixas (a organização continua guardada).
+function setBoxesEnabled(on) {
+  boxesOn = !!on;
+  publishBoxes();
+}
+
 // onExplorerRestart: o Explorador reiniciou (o Wallpaper Engine pode ter perdido o papel de parede).
+// onSessionEnd: o Windows está desligando ou saindo da conta.
 // boxDirs/boxFile: pastas da área de trabalho e arquivo onde as caixas ficam guardadas.
-function startDesktop({ preload, onExplorerRestart, boxDirs, boxFile }) {
+function startDesktop({ preload, onExplorerRestart, onSessionEnd, boxDirs, boxFile }) {
   mode = glassMode(w32.isTransparencyEnabled());
   surface.setMode(mode);
   host = new BrowserWindow({
     show: false,
     webPreferences: { preload, contextIsolation: true, sandbox: true, backgroundThrottling: false },
   });
+  if (onSessionEnd) host.on('session-end', onSessionEnd);
   host.webContents.setWindowOpenHandler(({ frameName }) => {
     const options = surface.optionsFor(frameName);
     return options ? { action: 'allow', overrideBrowserWindowOptions: options } : { action: 'deny' };
@@ -122,4 +131,5 @@ const getBoxes = () => (boxes && layout && theme ? boxesPayload() : null);
 
 module.exports = {
   startDesktop, applyDesktopTheme, isHost, currentTheme, getLayout, send, boxService, getBoxes,
+  setBoxesEnabled,
 };
