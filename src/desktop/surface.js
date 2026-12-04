@@ -1,0 +1,109 @@
+// Janelas de cartão presas à área de trabalho (resultado do teste em docs/spike-vidro.md):
+// acrílico do sistema definido na criação, cantos do Windows nos cartões com desfoque,
+// recorte arredondado nos sem desfoque, e todas "pertencendo" ao Progman.
+// Não exige `electron` nem o módulo nativo no topo, para os testes rodarem em Node puro.
+
+const specs = new Map(); // nome -> { rect, radius, blur, clickThrough }
+const wins = new Map(); // nome -> BrowserWindow
+let mode = 'acrylic';
+
+const native = () => require('../native/win32');
+const scaleFactor = () => require('electron').screen.getPrimaryDisplay().scaleFactor;
+
+const usesAcrylic = (spec, glass) => !!spec.blur && glass === 'acrylic';
+
+// Opções de criação da janela de um cartão (usadas no setWindowOpenHandler do anfitrião).
+function openOptions(spec, glass = mode) {
+  const { x, y, width, height } = spec.rect;
+  const base = {
+    x, y, width, height,
+    frame: false, show: true, skipTaskbar: true, resizable: false, movable: false,
+    minimizable: false, maximizable: false, fullscreenable: false, focusable: false,
+    hasShadow: false, backgroundColor: '#00000000',
+  };
+  return usesAcrylic(spec, glass)
+    ? { ...base, transparent: false, backgroundMaterial: 'acrylic' }
+    : { ...base, transparent: true };
+}
+
+function optionsFor(name) {
+  const spec = specs.get(name);
+  return spec ? openOptions(spec) : null;
+}
+
+function applyShape(win, spec) {
+  const w32 = native();
+  const hwnd = w32.hwndOf(win);
+  if (usesAcrylic(spec, mode)) w32.setDwmCorner(hwnd, 'round');
+  else {
+    const sf = scaleFactor();
+    const [w, h] = win.getSize();
+    w32.setRoundRegion(hwnd, w * sf, h * sf, (spec.radius || 0) * sf);
+  }
+  win.setIgnoreMouseEvents(!!spec.clickThrough);
+}
+
+function pin(win) {
+  const w32 = native();
+  const progman = w32.findProgman();
+  if (progman) w32.setOwner(w32.hwndOf(win), progman);
+}
+
+// Chamado no did-create-window: prende a janela e aplica cantos e cliques.
+function adopt(win, name) {
+  wins.set(name, win);
+  win.on('closed', () => { if (wins.get(name) === win) wins.delete(name); });
+  pin(win);
+  const spec = specs.get(name);
+  if (spec) applyShape(win, spec);
+}
+
+// Registra ou atualiza um cartão. Antes de abrir: guarda as opções; depois: reposiciona.
+function setCard(name, spec) {
+  const next = { ...(specs.get(name) || {}), ...spec };
+  specs.set(name, next);
+  const win = wins.get(name);
+  if (win && !win.isDestroyed()) {
+    win.setBounds(next.rect);
+    applyShape(win, next);
+  }
+}
+
+function forgetCard(name) {
+  specs.delete(name);
+}
+
+const setMode = (m) => { mode = m; };
+const getMode = () => mode;
+
+// Quando o Explorador reinicia, o Progman muda de identificador e os cartões soltam.
+function createRepinner({ findProgman, repin }) {
+  let last;
+  return {
+    tick() {
+      const h = findProgman();
+      if (h == null) return;
+      if (last !== undefined && h !== last) repin(h);
+      last = h;
+    },
+  };
+}
+
+function repinAll() {
+  for (const [name, win] of wins) {
+    if (win.isDestroyed()) continue;
+    pin(win);
+    const spec = specs.get(name);
+    if (spec) applyShape(win, spec);
+  }
+}
+
+let repinTimer = null;
+function startRepinLoop() {
+  if (repinTimer) return;
+  const r = createRepinner({ findProgman: () => native().findProgman(), repin: repinAll });
+  r.tick();
+  repinTimer = setInterval(() => r.tick(), 5000);
+}
+
+module.exports = { openOptions, optionsFor, adopt, setCard, forgetCard, setMode, getMode, createRepinner, startRepinLoop, repinAll };
