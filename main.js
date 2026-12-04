@@ -15,6 +15,7 @@ const surface = require('./src/desktop/surface');
 const { isWebUrl } = require('./src/desktop/safe');
 const { itemIcon } = require('./src/desktop/itemIcons');
 const { createIconsGuard } = require('./src/desktop/iconsGuard');
+const watchdog = require('./src/watchdog');
 const w32 = require('./src/native/win32');
 
 const UI_DIR = path.join(__dirname, 'ui');
@@ -120,11 +121,9 @@ function startIconsGuard() {
   const flagFile = path.join(app.getPath('userData'), 'icones-escondidos.flag');
   icons = createIconsGuard({ setVisible: (v) => w32.setDesktopIconsVisible(v), flagFile });
   icons.recoverIfNeeded(); // a última sessão terminou sem devolver os ícones
-  spawn(process.execPath, [path.join(__dirname, 'src', 'watchdog.js'), String(process.pid), flagFile], {
+  spawn(watchdog.ensureVigiaExe(process.execPath), [path.join(__dirname, 'src', 'watchdog.js'), '--launch', String(process.pid), flagFile], {
+    ...watchdog.detachedOpts,
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-    detached: true,
-    stdio: 'ignore',
-    windowsHide: true,
   }).unref();
   showWindowsIcons(!!readSettings().showWindowsIcons);
 }

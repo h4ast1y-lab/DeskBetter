@@ -7,6 +7,9 @@ const path = require('path');
 function createIconsGuard({ setVisible, flagFile }) {
   const hasFlag = () => fs.existsSync(flagFile);
   const clearFlag = () => fs.rmSync(flagFile, { force: true });
+  const flagOwner = () => {
+    try { return fs.readFileSync(flagFile, 'utf8').trim(); } catch { return null; }
+  };
 
   return {
     hide() {
@@ -18,8 +21,11 @@ function createIconsGuard({ setVisible, flagFile }) {
       setVisible(true);
       clearFlag();
     },
-    recoverIfNeeded() {
+    // owner (opcional): só restaura se o flag foi gravado por esse PID — o vigia usa isso para
+    // não mexer nos ícones de um Vitral que já foi reaberto.
+    recoverIfNeeded(owner) {
       if (!hasFlag()) return false;
+      if (owner !== undefined && flagOwner() !== String(owner)) return false;
       setVisible(true);
       clearFlag();
       return true;
