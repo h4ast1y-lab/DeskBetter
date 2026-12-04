@@ -151,7 +151,7 @@ function bindForm() {
     const p = await api.pickProgram();
     if (!p) return;
     const name = p.split('\\').pop().replace(/\.[^.]+$/, '');
-    state.cur.dock.push({ name, run: p, args: '' });
+    (state.cur.dock ||= []).push({ name, run: p, args: '' });
     renderDock();
     changed();
   });
@@ -237,7 +237,7 @@ function renderPresets() {
 function renderToggles() {
   const mode = state.cur.rainmeter.mode;
   $('#layoutPick').classList.toggle('hide', mode !== 'layout');
-  $('#toggles').classList.toggle('hide', mode !== 'vitral');
+  $('#toggles').classList.toggle('hide', mode !== 'none');
   $('#toggles').innerHTML = state.status.widgets.map(([key, label]) => `
     <label class="toggle">${label}<input type="checkbox" data-k="${key}" ${state.cur.widgets[key] !== false ? 'checked' : ''}></label>`).join('');
   $$('#toggles input').forEach((c) => c.addEventListener('change', () => { state.cur.widgets[c.dataset.k] = c.checked; changed(); }));
@@ -278,7 +278,7 @@ function renderLinks() {
 
 function renderDock() {
   const box = $('#dockList');
-  box.innerHTML = state.cur.dock.map((d, i) => `
+  box.innerHTML = (state.cur.dock ||= []).map((d, i) => `
     <div class="item dock">
       <img src="${d.iconSite ? favicon(d.iconSite) : ''}" alt="">
       <input type="text" data-i="${i}" data-f="name" value="${esc(d.name)}" placeholder="Nome">
@@ -304,10 +304,10 @@ function renderPreview() {
   document.documentElement.style.setProperty('--accent', c.accent);
   $('#pvBg').style.backgroundImage = t.wallpaper?.preview ? `url('${fileUrl(t.wallpaper.preview)}')` : '';
 
-  const vitral = t.rainmeter.mode === 'vitral';
+  const vitral = t.rainmeter.mode === 'none';
   $$('.pv').forEach((el) => el.classList.toggle('off', !vitral || t.widgets[el.dataset.w] === false));
   $('#pvSide').innerHTML = '<i class="search"></i>' + t.links.map((l) => `<i style="background-image:url('${favicon(l.url)}')"></i>`).join('');
-  $('#pvDock').innerHTML = t.dock.map((d) => `<i style="background-image:url('${favicon(d.iconSite || d.name + '.com')}')"></i>`).join('');
+  $('#pvDock').innerHTML = (t.dock || []).map((d) => `<i style="background-image:url('${favicon(d.iconSite || d.name + '.com')}')"></i>`).join('');
   $('#pvName').textContent = t.userName;
   $('#pvInitial').textContent = (t.userName || 'V').trim().charAt(0).toUpperCase();
   renderClock();

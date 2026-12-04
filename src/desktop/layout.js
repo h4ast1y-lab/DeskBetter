@@ -52,4 +52,19 @@ function boxesRow(count, layout) {
   });
 }
 
-module.exports = { REF, CARDS, BOX, computeLayout, cardRect, boxesRow, lateralHeight };
+// Opções de janela de cada cartão ligado no tema (em pixels de tela, já na escala).
+function cardSpecs(widgets, links, layout) {
+  const out = {};
+  for (const [name, c] of Object.entries(CARDS)) {
+    if (!widgets || widgets[name] === false || widgets[name] === undefined) continue;
+    out[name] = {
+      rect: cardRect(name, layout, { links }),
+      radius: c.radius * layout.scale,
+      blur: !!c.blur,
+      clickThrough: !!c.clickThrough,
+    };
+  }
+  return out;
+}
+
+module.exports = { REF, CARDS, BOX, computeLayout, cardRect, boxesRow, lateralHeight, cardSpecs };

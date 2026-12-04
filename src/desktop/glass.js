@@ -12,4 +12,11 @@ function toAbgr(hex, alpha) {
   return ((alpha & 255) << 24 | b << 16 | g << 8 | r) >>> 0;
 }
 
-module.exports = { glassMode, toAbgr };
+// Cor clara pede o acrílico claro do Windows; escura, o escuro.
+function isLight(hex) {
+  const n = parseInt(String(hex).replace('#', ''), 16);
+  const luma = 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+  return luma > 128;
+}
+
+module.exports = { glassMode, toAbgr, isLight };

@@ -1,0 +1,122 @@
+/* Estilo dos cartões da área de trabalho. As cores chegam como variáveis do tema. */
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+body {
+  font-family: var(--font), 'Segoe UI Variable Display', 'Segoe UI', sans-serif;
+  color: var(--text);
+  user-select: none;
+  cursor: default;
+  -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box; }
+img { -webkit-user-drag: none; }
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+}
+
+/* Fundo do cartão (ocupa a janela inteira) e conteúdo no tamanho de referência, escalado. */
+.card { position: fixed; inset: 0; overflow: hidden; }
+.content { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+
+/* ---------- barra lateral de sites ---------- */
+.lateral { display: flex; flex-direction: column; align-items: center; padding-top: 21px; gap: 12px; }
+.lateral button {
+  width: 50px; height: 50px; border-radius: 50%;
+  display: grid; place-items: center;
+  transition: transform .15s ease, background-color .15s ease;
+}
+.lateral .busca { color: var(--text); }
+.lateral .busca svg { width: 30px; height: 30px; }
+.lateral .site { background: rgba(255, 255, 255, .94); box-shadow: 0 2px 8px rgba(0, 0, 0, .12); }
+.lateral .site img { width: 28px; height: 28px; object-fit: contain; }
+.lateral .site .letra { font-weight: 800; font-size: 20px; color: #1e1e2a; }
+.lateral button:hover { transform: scale(1.08); }
+.lateral .site:hover { background: var(--accent); }
+
+/* ---------- relógio ---------- */
+.relogio { padding: 18px 0 0 18px; }
+.relogio .hora {
+  font-family: var(--font-clock), Consolas, monospace;
+  font-size: 92px; font-weight: 700; line-height: 1; letter-spacing: -2px;
+  font-variant-numeric: tabular-nums;
+}
+.relogio .data { margin: 10px 0 0 6px; font-size: 20px; font-weight: 600; color: var(--text-soft); }
+
+/* ---------- calendário ---------- */
+.calendario { color: var(--card-text); padding-top: 22px; text-align: center; }
+.calendario .mes { font-size: 27px; font-weight: 700; }
+.calendario hr { width: 200px; margin: 16px auto 0; border: 0; border-top: 1.5px solid var(--card-text-line); }
+.calendario .grade {
+  display: grid; grid-template-columns: repeat(7, 34px); justify-content: center;
+  row-gap: 4px; margin-top: 14px;
+  font-family: Consolas, monospace; font-size: 18px; font-weight: 600;
+}
+.calendario .grade span { height: 30px; line-height: 30px; }
+.calendario .grade .sem { color: var(--card-text-soft); font-weight: 400; }
+.calendario .grade .hoje {
+  color: var(--accent-text); font-weight: 900;
+  background: var(--accent); border-radius: 50%;
+  width: 30px; justify-self: center;
+}
+.calendario .barra {
+  position: absolute; left: 120px; top: 336px; width: 60px; height: 5px; border-radius: 3px;
+  background: var(--card-text-line);
+}
+
+/* ---------- saudação ---------- */
+.saudacao { padding: 14px 16px 0 0; display: flex; flex-direction: column; align-items: flex-end; }
+.saudacao .pilula {
+  width: 190px; height: 46px; border-radius: 23px; background: rgba(255, 255, 255, .9);
+  display: flex; align-items: center; justify-content: space-between; padding: 0 5px 0 20px;
+}
+.saudacao .nome {
+  font-size: 17px; font-weight: 700; color: #1e1e2a;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 120px;
+}
+.saudacao .inicial {
+  width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: var(--accent-text);
+  display: grid; place-items: center; font-size: 16px; font-weight: 800;
+}
+.saudacao .ola { margin-top: 14px; font-size: 27px; font-weight: 700; white-space: nowrap; }
+
+/* ---------- galeria ---------- */
+.galeria { padding: 10px; display: grid; grid-template-columns: repeat(2, 172px); grid-auto-rows: 172px; gap: 16px; }
+.galeria img {
+  width: 172px; height: 172px; object-fit: cover; border-radius: 22px;
+  border: 3px solid rgba(255, 255, 255, .9); cursor: pointer;
+  transition: transform .2s ease;
+}
+.galeria img:hover { transform: scale(1.03); }
+.galeria .vazio {
+  grid-column: 1 / -1; grid-row: 1 / 3; display: grid; place-items: center; text-align: center;
+  font-size: 18px; color: var(--text-soft); padding: 40px;
+}
+
+/* ---------- player ---------- */
+.player { display: flex; align-items: center; height: 92px; padding: 0 18px 0 18px; gap: 14px; color: #1e1e2a; }
+.player .disco {
+  flex: none; width: 56px; height: 56px; border-radius: 50%;
+  background: radial-gradient(circle, var(--accent) 0 7px, #19191e 8px 17px, rgba(255,255,255,.16) 18px 19px, #19191e 20px);
+}
+.player.tocando .disco { animation: gira 4s linear infinite; }
+@keyframes gira { to { transform: rotate(360deg); } }
+.player .info { min-width: 0; flex: 1; }
+.player .titulo, .player .artista { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player .titulo { font-size: 16px; font-weight: 700; }
+.player .artista { font-size: 13px; opacity: .65; margin-top: 2px; }
+.player .botoes { display: flex; gap: 8px; margin-top: 6px; margin-left: -6px; }
+.player .botoes button {
+  width: 32px; height: 28px; border-radius: 8px;
+  font-family: 'Segoe Fluent Icons', 'Segoe MDL2 Assets'; font-size: 16px;
+}
+.player .botoes button:hover { background: rgba(0, 0, 0, .08); }

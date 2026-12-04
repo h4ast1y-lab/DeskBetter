@@ -17,3 +17,13 @@ test('referência e cartões conhecidos', () => {
   assert.equal(CARDS.Painel.blur, false);
   assert.equal(CARDS.Player.radius, 24);
 });
+
+const { cardSpecs } = require('../src/desktop/layout');
+test('cardSpecs: só os widgets ligados, raio escalado', () => {
+  const s = cardSpecs({ Painel: true, Relogio: true, Galeria: false, Lateral: true }, 3, { origin: { x: 0, y: 0 }, scale: 0.8 });
+  assert.deepEqual(Object.keys(s).sort(), ['Lateral', 'Painel', 'Relogio']);
+  assert.deepEqual(s.Relogio, { rect: { x: 164, y: 112, width: 240, height: 136 }, radius: 20.8, blur: true, clickThrough: false });
+  assert.equal(s.Painel.clickThrough, true);
+  assert.equal(s.Painel.blur, false);
+  assert.equal(s.Lateral.rect.height, Math.round((44 + 4 * 62) * 0.8));
+});

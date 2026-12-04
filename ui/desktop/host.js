@@ -1,0 +1,151 @@
+// Anfitrião invisível: abre uma janela por cartão (window.open, mesmo processo) e desenha
+// o conteúdo de cada uma. O processo principal decide posição, tamanho e tipo de vidro.
+import { rgba, isLight } from './lib/color.mjs';
+import * as lateral from './widgets/lateral.mjs';
+import * as relogio from './widgets/relogio.mjs';
+import * as calendario from './widgets/calendario.mjs';
+import * as saudacao from './widgets/saudacao.mjs';
+import * as galeria from './widgets/galeria.mjs';
+import * as player from './widgets/player.mjs';
+
+const WIDGETS = {
+  Painel: { render() {} },
+  Lateral: lateral,
+  Relogio: relogio,
+  Calendario: calendario,
+  Saudacao: saudacao,
+  Galeria: galeria,
+  Player: player,
+};
+
+const api = window.vitral;
+const open = new Map(); // nome -> { win, glass, timers, media }
+let current = null; // { theme, glassMode, cards, layout }
+let lastMedia = null;
+let queue = Promise.resolve();
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function closeCard(name) {
+  const entry = open.get(name);
+  if (!entry) return;
+  open.delete(name);
+  entry.timers.forEach(clearInterval);
+  if (!entry.win.closed) entry.win.close();
+  // O nome da janela só fica livre depois que ela fecha de fato.
+  for (let i = 0; i < 50 && !entry.win.closed; i++) await wait(20);
+}
+
+function openCard(name, spec) {
+  return new Promise((resolve) => {
+    const r = spec.rect;
+    const win = window.open('card.html', name, `left=${r.x},top=${r.y},width=${r.width},height=${r.height}`);
+    if (!win) return resolve(null);
+    const entry = { win, glass: current.glassMode, timers: [], media: [] };
+    open.set(name, entry);
+    win.addEventListener('load', () => resolve(entry), { once: true });
+  });
+}
+
+// Cor de fundo de cada cartão. Com acrílico, o Windows já desfoca e clareia/escurece:
+// a película só dá o tom do tema. Sem acrílico, a película fica mais opaca para ler bem.
+function look(name, theme, acrylic) {
+  const c = theme.colors;
+  const alpha = c.glassAlpha / 255;
+  const solid = (a) => (acrylic ? a : Math.min(1, a + (1 - a) * 0.55));
+  const edge = rgba(c.glass, Math.min(255, c.glassAlpha + 70) / 255);
+  if (name === 'Painel') return { bg: rgba(c.glass, alpha), edge };
+  if (name === 'Calendario') return { bg: rgba(c.card, acrylic ? 0.72 : 0.94), edge: rgba(c.card, 1) };
+  if (name === 'Player') return { bg: rgba('#ffffff', solid(0.55)), edge };
+  return { bg: rgba(c.glass, solid(alpha)), edge };
+}
+
+function paint(name) {
+  const entry = open.get(name);
+  const { theme, glassMode, cards, layout } = current;
+  const spec = cards[name];
+  if (!entry || !spec || entry.win.closed) return;
+  entry.timers.forEach(clearInterval);
+  entry.timers = [];
+  entry.media = [];
+
+  const doc = entry.win.document;
+  const c = theme.colors;
+  const vars = {
+    '--font': `'${theme.fonts.text}'`,
+    '--font-clock': `'${theme.fonts.clock}'`,
+    '--text': c.text,
+    '--text-soft': rgba(c.text, 0.67),
+    '--accent': c.accent,
+    '--accent-text': isLight(c.accent) ? '#1e1e2a' : '#ffffff',
+    '--card-text': c.cardText,
+    '--card-text-soft': rgba(c.cardText, 0.6),
+    '--card-text-line': rgba(c.cardText, 0.47),
+  };
+  for (const [k, v] of Object.entries(vars)) doc.documentElement.style.setProperty(k, v);
+
+  const acrylic = spec.blur && glassMode === 'acrylic';
+  const { bg, edge } = look(name, theme, acrylic);
+  const card = doc.createElement('div');
+  card.className = 'card';
+  card.style.background = bg;
+  if (!acrylic) {
+    // Sem acrílico a janela é recortada com cantos grandes; a borda acompanha o recorte.
+    card.style.borderRadius = `${spec.radius}px`;
+    card.style.border = `1.5px solid ${edge}`;
+  }
+  const content = doc.createElement('div');
+  content.className = 'content';
+  content.style.width = `${Math.round(spec.rect.width / layout.scale)}px`;
+  content.style.height = `${Math.round(spec.rect.height / layout.scale)}px`;
+  content.style.transform = `scale(${layout.scale})`;
+  card.append(content);
+  doc.body.replaceChildren(card);
+
+  const ctx = {
+    api: api.desktop,
+    media: api.media,
+    layout,
+    every(ms, fn) {
+      fn();
+      entry.timers.push(setInterval(fn, ms));
+    },
+    onMedia(fn) {
+      entry.media.push(fn);
+      if (lastMedia) fn(lastMedia);
+    },
+  };
+  try {
+    WIDGETS[name].render(content, theme, ctx);
+  } catch (e) {
+    console.error(`Widget ${name}: ${e.message}`);
+  }
+}
+
+async function apply(payload) {
+  current = payload;
+  const want = payload.cards || {};
+  for (const [name, entry] of [...open]) {
+    if (!want[name] || entry.glass !== payload.glassMode || entry.win.closed) await closeCard(name);
+  }
+  if (!payload.theme) return;
+  for (const [name, spec] of Object.entries(want)) {
+    if (!WIDGETS[name]) continue;
+    if (!open.has(name)) await openCard(name, spec);
+    paint(name);
+  }
+}
+
+api.desktop.onTheme((payload) => {
+  queue = queue.then(() => apply(payload)).catch((e) => console.error(`Área de trabalho: ${e.message}`));
+});
+
+api.media.onChange((np) => {
+  lastMedia = np;
+  for (const entry of open.values()) entry.media.forEach((fn) => fn(np));
+});
+api.media.now().then((np) => {
+  if (lastMedia) return;
+  lastMedia = np;
+  for (const entry of open.values()) entry.media.forEach((fn) => fn(np));
+});

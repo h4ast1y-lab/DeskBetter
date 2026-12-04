@@ -99,9 +99,14 @@ function repinAll() {
 }
 
 let repinTimer = null;
-function startRepinLoop() {
+// onRestart: chamado depois de prender os cartões de novo (o Explorador reiniciou).
+function startRepinLoop(onRestart) {
   if (repinTimer) return;
-  const r = createRepinner({ findProgman: () => native().findProgman(), repin: repinAll });
+  const repin = () => {
+    repinAll();
+    if (onRestart) onRestart();
+  };
+  const r = createRepinner({ findProgman: () => native().findProgman(), repin });
   r.tick();
   repinTimer = setInterval(() => r.tick(), 5000);
 }
