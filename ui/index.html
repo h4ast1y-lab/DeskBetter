@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' vfile: https: data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <title>Vitral</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="titlebar">
+    <div class="brand"><span class="logo"></span>Vitral</div>
+    <div class="chips" id="chips"></div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-head">
+        <h2>Temas</h2>
+        <button class="btn ghost small" id="btnNew">+ Novo</button>
+      </div>
+      <ul class="theme-list" id="themeList"></ul>
+    </aside>
+
+    <main class="main">
+      <section class="preview-wrap">
+        <div class="preview" id="preview">
+          <div class="pv-bg" id="pvBg"></div>
+          <div class="pv pv-panel" data-w="Painel"></div>
+          <div class="pv pv-side" data-w="Lateral" id="pvSide"></div>
+          <div class="pv pv-clock" data-w="Relogio"><b id="pvTime">00:00</b><span id="pvDate"></span></div>
+          <div class="pv pv-cal" data-w="Calendario"><b id="pvMonth"></b><i></i><pre id="pvDays"></pre></div>
+          <div class="pv pv-hi" data-w="Saudacao"><span class="pill"><em id="pvName"></em><u id="pvInitial"></u></span><b id="pvHi"></b></div>
+          <div class="pv pv-gal" data-w="Galeria"><i></i><i></i><i></i><i></i></div>
+          <div class="pv pv-player" data-w="Player"><i class="disc"></i><b id="pvTrack">Nada tocando</b><span id="pvArtist"></span></div>
+          <div class="pv pv-dock" data-w="Dock" id="pvDock"></div>
+        </div>
+      </section>
+
+      <section class="editor">
+        <nav class="tabs" id="tabs">
+          <button data-tab="geral" class="on">Geral</button>
+          <button data-tab="papel">Papel de parede</button>
+          <button data-tab="cores">Cores</button>
+          <button data-tab="widgets">Widgets</button>
+          <button data-tab="atalhos">Atalhos</button>
+          <button data-tab="dock">Dock</button>
+        </nav>
+
+        <div class="tab on" data-tab="geral">
+          <div class="grid2">
+            <label>Nome do tema<input id="fName" type="text"></label>
+            <label>Seu nome (aparece na saudação)<input id="fUser" type="text"></label>
+            <label>Relógio
+              <select id="fClock"><option value="24">24 horas</option><option value="12">12 horas</option></select>
+            </label>
+            <label>Página da lupa (barra lateral)<input id="fSearch" type="text"></label>
+            <label class="wide">Pasta das imagens da galeria
+              <span class="row"><input id="fGallery" type="text"><button class="btn ghost" id="btnGallery">Escolher…</button></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="tab" data-tab="papel">
+          <div class="row between">
+            <p class="hint" id="weHint">Escolha um papel de parede do seu Wallpaper Engine.</p>
+            <label class="inline">Monitor
+              <select id="fMonitor"><option value="">Padrão do Wallpaper Engine</option><option value="0">Monitor 1</option><option value="1">Monitor 2</option></select>
+            </label>
+          </div>
+          <div class="wp-grid" id="wpGrid"></div>
+        </div>
+
+        <div class="tab" data-tab="cores">
+          <div class="colors">
+            <label class="color">Destaque<input id="cAccent" type="color"></label>
+            <label class="color">Vidro<input id="cGlass" type="color"></label>
+            <label class="range">Transparência do vidro<input id="cAlpha" type="range" min="0" max="200"><output id="cAlphaOut"></output></label>
+            <label class="color">Texto sobre o vidro<input id="cText" type="color"></label>
+            <label class="color">Cartão do calendário<input id="cCard" type="color"></label>
+            <label class="color">Texto do cartão<input id="cCardText" type="color"></label>
+          </div>
+          <div class="presets" id="presets"></div>
+        </div>
+
+        <div class="tab" data-tab="widgets">
+          <div class="row between">
+            <label class="inline">Widgets
+              <select id="fMode">
+                <option value="vitral">Widgets do Vitral</option>
+                <option value="layout">Um layout que já existe no Rainmeter</option>
+                <option value="none">Não mexer no Rainmeter</option>
+              </select>
+            </label>
+            <label class="inline" id="layoutPick">Layout<select id="fLayout"></select></label>
+          </div>
+          <div class="toggles" id="toggles"></div>
+        </div>
+
+        <div class="tab" data-tab="atalhos">
+          <p class="hint">Sites da barra lateral, de cima para baixo.</p>
+          <div class="list" id="linkList"></div>
+          <button class="btn ghost" id="btnAddLink">+ Atalho</button>
+        </div>
+
+        <div class="tab" data-tab="dock">
+          <p class="hint">Programas da dock, da esquerda para a direita. "Site do ícone" é opcional: usa o ícone do site em vez do ícone do programa.</p>
+          <div class="list" id="dockList"></div>
+          <button class="btn ghost" id="btnAddDock">+ Programa</button>
+        </div>
+      </section>
+
+      <footer class="actions">
+        <div class="log" id="log"></div>
+        <button class="btn danger" id="btnDelete">Excluir</button>
+        <button class="btn ghost" id="btnSave">Salvar</button>
+        <button class="btn primary" id="btnApply">Aplicar tema</button>
+      </footer>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

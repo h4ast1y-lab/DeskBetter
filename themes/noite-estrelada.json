@@ -1,0 +1,90 @@
+{
+  "name": "Noite estrelada",
+  "userName": "Você",
+  "clock24": true,
+  "wallpaper": {
+    "projectFile": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\wallpaper_engine\\projects\\defaultprojects\\deep_space\\project.json",
+    "title": "Deep Space",
+    "preview": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\wallpaper_engine\\projects\\defaultprojects\\deep_space\\preview.jpg"
+  },
+  "monitor": "",
+  "rainmeter": {
+    "mode": "vitral",
+    "layout": ""
+  },
+  "colors": {
+    "accent": "#b75ff2",
+    "glass": "#1d0826",
+    "glassAlpha": 130,
+    "text": "#f4f4fa",
+    "card": "#0d0d14",
+    "cardText": "#e8e8f4"
+  },
+  "fonts": {
+    "text": "Segoe UI Variable Display",
+    "clock": "Consolas"
+  },
+  "widgets": {
+    "Painel": true,
+    "Lateral": false,
+    "Relogio": true,
+    "Calendario": true,
+    "Saudacao": false,
+    "Galeria": true,
+    "Player": false,
+    "Dock": true
+  },
+  "searchUrl": "https://www.google.com",
+  "links": [
+    {
+      "name": "TikTok",
+      "url": "https://www.tiktok.com"
+    },
+    {
+      "name": "YouTube",
+      "url": "https://www.youtube.com"
+    },
+    {
+      "name": "Facebook",
+      "url": "https://www.facebook.com"
+    },
+    {
+      "name": "Instagram",
+      "url": "https://www.instagram.com"
+    },
+    {
+      "name": "X",
+      "url": "https://x.com"
+    }
+  ],
+  "dock": [
+    {
+      "name": "Explorador",
+      "run": "C:\\Windows\\explorer.exe",
+      "args": ""
+    },
+    {
+      "name": "Spotify",
+      "run": "shell:AppsFolder\\SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify",
+      "args": "",
+      "iconSite": "spotify.com"
+    },
+    {
+      "name": "Brave",
+      "run": "C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe",
+      "args": ""
+    },
+    {
+      "name": "Discord",
+      "run": "C:\\Users\\h4ast\\AppData\\Local\\Discord\\Update.exe",
+      "args": "--processStart Discord.exe",
+      "iconSite": "discord.com"
+    },
+    {
+      "name": "Steam",
+      "run": "C:\\Program Files (x86)\\Steam\\steam.exe",
+      "args": ""
+    }
+  ],
+  "galleryFolder": "C:\\Users\\h4ast\\Pictures"
+}
