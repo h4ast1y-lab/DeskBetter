@@ -41,7 +41,11 @@ if (location.protocol === 'vitral:') {
     wallpapers: () => ipcRenderer.invoke('wallpapers:list'),
     media,
     pickFolder: () => ipcRenderer.invoke('pick:folder'),
-    pickProgram: () => ipcRenderer.invoke('pick:program'),
+    boxes: {
+      get: () => ipcRenderer.invoke('boxes:get'),
+      update: (op) => ipcRenderer.invoke('boxes:update', op),
+    },
+    onOpenTab: (fn) => ipcRenderer.on('open-tab', (_e, r) => fn(r)),
     onApplied: (fn) => ipcRenderer.on('theme-applied', (_e, r) => fn(r)),
   });
 }

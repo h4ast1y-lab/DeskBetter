@@ -32,7 +32,7 @@
           <div class="pv pv-hi" data-w="Saudacao"><span class="pill"><em id="pvName"></em><u id="pvInitial"></u></span><b id="pvHi"></b></div>
           <div class="pv pv-gal" data-w="Galeria"><i></i><i></i><i></i><i></i></div>
           <div class="pv pv-player" data-w="Player"><i class="disc"></i><b id="pvTrack">Nada tocando</b><span id="pvArtist"></span></div>
-          <div class="pv pv-dock" data-w="Dock" id="pvDock"></div>
+          <div class="pv-boxes" id="pvBoxes"></div>
         </div>
       </section>
 
@@ -43,7 +43,7 @@
           <button data-tab="cores">Cores</button>
           <button data-tab="widgets">Widgets</button>
           <button data-tab="atalhos">Atalhos</button>
-          <button data-tab="dock">Dock</button>
+          <button data-tab="caixas">Caixas</button>
         </nav>
 
         <div class="tab on" data-tab="geral">
@@ -88,7 +88,6 @@
               <select id="fMode">
                 <option value="none">Widgets do Vitral</option>
                 <option value="layout">Um layout que já existe no Rainmeter</option>
-                <option value="none">Não mexer no Rainmeter</option>
               </select>
             </label>
             <label class="inline" id="layoutPick">Layout<select id="fLayout"></select></label>
@@ -102,10 +101,13 @@
           <button class="btn ghost" id="btnAddLink">+ Atalho</button>
         </div>
 
-        <div class="tab" data-tab="dock">
-          <p class="hint">Programas da dock, da esquerda para a direita. "Site do ícone" é opcional: usa o ícone do site em vez do ícone do programa.</p>
-          <div class="list" id="dockList"></div>
-          <button class="btn ghost" id="btnAddDock">+ Programa</button>
+        <div class="tab" data-tab="caixas">
+          <div class="row between">
+            <p class="hint">As caixas valem para todos os temas e mudam na hora. Apagar uma caixa nunca apaga arquivos.</p>
+            <label class="inline">Tamanho dos ícones<select id="fIconSize"></select></label>
+          </div>
+          <div class="list" id="boxList"></div>
+          <button class="btn ghost" id="btnAddBox">+ Nova caixa</button>
         </div>
       </section>
 
@@ -118,6 +120,7 @@
     </main>
   </div>
 
+  <script src="boxesView.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

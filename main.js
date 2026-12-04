@@ -211,13 +211,6 @@ function registerIpc() {
     const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
     return r.canceled ? null : r.filePaths[0];
   });
-  ipcMain.handle('pick:program', async () => {
-    const r = await dialog.showOpenDialog(win, {
-      properties: ['openFile'],
-      filters: [{ name: 'Programas e atalhos', extensions: ['exe', 'lnk', 'bat', 'cmd', 'url'] }, { name: 'Todos', extensions: ['*'] }],
-    });
-    return r.canceled ? null : r.filePaths[0];
-  });
   media.onChange((np) => {
     win?.webContents.send('media', np);
     desktop.send('media', np);
