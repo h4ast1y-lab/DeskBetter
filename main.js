@@ -17,6 +17,7 @@ const { itemIcon } = require('./src/desktop/itemIcons');
 const { createIconsGuard } = require('./src/desktop/iconsGuard');
 const watchdog = require('./src/watchdog');
 const { readItopBoxes, itopGroups } = require('./src/desktop/itopImport');
+const { createStartup } = require('./src/startup');
 const w32 = require('./src/native/win32');
 
 const UI_DIR = path.join(__dirname, 'ui');
@@ -142,18 +143,31 @@ function setWindowsIcons(show) {
   refreshTrayMenu();
 }
 
-// Ao entrar no Windows o Vitral abre só na bandeja, sem a janela do editor.
-const loginItem = () => ({ path: process.execPath, args: [app.getAppPath(), '--hidden'] });
-const startsWithWindows = () => app.getLoginItemSettings(loginItem()).openAtLogin;
+// Ao entrar no Windows o Vitral abre só na bandeja, sem a janela do editor. O atalho fica na pasta
+// Inicializar (src/startup.js diz por que não a chave Run); legacyLoginItem é a entrada antiga.
+const legacyLoginItem = () => ({ path: process.execPath, args: [app.getAppPath(), '--hidden'] });
+let startup = null;
+const getStartup = () => startup ??= createStartup({
+  startupDir: path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup'),
+  execPath: process.execPath,
+  appPath: app.getAppPath(),
+  writeShortcut: (file, operation, options) => shell.writeShortcutLink(file, operation, options),
+  legacyIsOn: () => app.getLoginItemSettings(legacyLoginItem()).openAtLogin,
+  removeLegacy: () => app.setLoginItemSettings({ openAtLogin: false, ...legacyLoginItem() }),
+});
+const startsWithWindows = () => getStartup().isOn();
 
 function setStartWithWindows(on) {
-  app.setLoginItemSettings({ openAtLogin: !!on, ...loginItem() });
+  try { getStartup().setOn(!!on); } catch (err) { console.error('[vitral] iniciar com o Windows:', err.message); }
   refreshTrayMenu();
 }
 
 // Ligado por padrão uma única vez; se o usuário desmarcar, fica desmarcado.
 function applyStartDefault() {
-  if (readSettings().startDefaultApplied) return;
+  if (readSettings().startDefaultApplied) {
+    try { getStartup().refresh(); } catch (err) { console.error('[vitral] iniciar com o Windows:', err.message); }
+    return;
+  }
   setStartWithWindows(true);
   writeSettings({ startDefaultApplied: true });
 }
