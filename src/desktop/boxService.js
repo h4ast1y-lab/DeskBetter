@@ -1,6 +1,7 @@
 // Caixas no processo principal: lê as pastas da área de trabalho, mantém a organização em dia,
 // grava no disco e avisa quem desenha. Nunca mexe nos arquivos.
-const { listItems, watchItems } = require('./items');
+const path = require('path');
+const { scanItems, watchItems } = require('./items');
 const boxes = require('./boxes');
 const store = require('./boxStore');
 
@@ -8,6 +9,16 @@ function createBoxService({ dirs, file, onChange = () => {} }) {
   let state = store.load(file);
   let items = new Map(); // id -> item
   let stopWatch = null;
+
+  // Lê as pastas e devolve os ids que existem agora. Uma pasta que não deu para ler (OneDrive
+  // sincronizando, permissão, disco de rede) não esvazia as caixas: os itens dela ficam onde estão.
+  function scan() {
+    const { items: list, unreadable } = scanItems(dirs);
+    items = new Map(list.map((i) => [i.id, i]));
+    const prefixes = unreadable.map((d) => path.join(d, path.sep).toLowerCase());
+    const kept = state.boxes.flatMap((b) => b.items).filter((id) => prefixes.some((p) => id.startsWith(p)));
+    return [...list.map((i) => i.id), ...kept];
+  }
 
   const commit = (next) => {
     if (next === state) return state;
@@ -18,18 +29,14 @@ function createBoxService({ dirs, file, onChange = () => {} }) {
   };
 
   function refresh() {
-    const list = listItems(dirs);
-    items = new Map(list.map((i) => [i.id, i]));
-    const next = boxes.reconcile(state, list.map((i) => i.id));
+    const next = boxes.reconcile(state, scan());
     if (JSON.stringify(next) !== JSON.stringify(state)) commit(next);
     else onChange(); // os itens podem ter mudado (nome, ícone) sem mudar as caixas
   }
 
   // importGroups: organização trazida de fora (iTop), aplicada uma vez, na primeira partida.
   function start({ importGroups } = {}) {
-    const list = listItems(dirs);
-    items = new Map(list.map((i) => [i.id, i]));
-    state = boxes.reconcile(state, list.map((i) => i.id));
+    state = boxes.reconcile(state, scan());
     if (importGroups) state = boxes.importBoxes(state, importGroups);
     store.save(file, state);
     stopWatch = watchItems(dirs, refresh);

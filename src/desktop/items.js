@@ -15,11 +15,13 @@ function kindOf(dirent, full) {
   return SHORTCUT.test(dirent.name) ? 'shortcut' : 'file';
 }
 
-function listItems(dirs) {
+// items: o que foi lido; unreadable: pastas que não deu para ler agora (não quer dizer vazias).
+function scanItems(dirs) {
   const out = [];
+  const unreadable = [];
   for (const dir of dirs) {
     let entries;
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { unreadable.push(dir); continue; }
     for (const e of entries) {
       if (IGNORED.has(e.name.toLowerCase()) || e.name.startsWith('~$')) continue;
       const full = path.join(dir, e.name);
@@ -34,8 +36,10 @@ function listItems(dirs) {
   }
   out.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' }));
   out.push({ id: RECYCLE_ID, name: 'Lixeira', path: 'shell:RecycleBinFolder', kind: 'recycle' });
-  return out;
+  return { items: out, unreadable };
 }
+
+const listItems = (dirs) => scanItems(dirs).items;
 
 // Observa as pastas e chama onChange uma vez por rajada de mudanças (400 ms sem novidade).
 function watchItems(dirs, onChange) {
@@ -58,4 +62,4 @@ function watchItems(dirs, onChange) {
   };
 }
 
-module.exports = { RECYCLE_ID, listItems, watchItems };
+module.exports = { RECYCLE_ID, scanItems, listItems, watchItems };

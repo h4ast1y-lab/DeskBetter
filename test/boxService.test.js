@@ -54,6 +54,34 @@ test('ao abrir de novo, cada item continua na caixa e na posição em que estava
   }
 });
 
+test('pasta que não dá para ler não tira os itens dela das caixas', () => {
+  const { desk, file } = setup();
+  const steam = idOf(desk, 'Steam.lnk');
+  const notas = idOf(desk, 'notas.txt');
+  store.save(file, {
+    boxes: [
+      { id: 'novos', name: 'Novos', collapsed: false, items: ['::lixeira'] },
+      { id: 'jogos', name: 'Jogos', collapsed: false, items: [steam, notas] },
+    ],
+  });
+  // A Área de Trabalho some por um momento (OneDrive sincronizando, permissão, disco de rede).
+  fs.renameSync(desk, `${desk}.fora`);
+  const offline = createBoxService({ dirs: [desk], file });
+  offline.start();
+  offline.stop();
+  assert.deepEqual(box(store.load(file), 'jogos').items, [steam, notas]);
+  // Quando ela volta, tudo continua onde estava.
+  fs.renameSync(`${desk}.fora`, desk);
+  const svc = createBoxService({ dirs: [desk], file });
+  svc.start();
+  try {
+    assert.deepEqual(box(svc.state(), 'jogos').items, [steam, notas]);
+    assert.deepEqual(box(svc.state(), 'novos').items, ['::lixeira']);
+  } finally {
+    svc.stop();
+  }
+});
+
 test('criar, mover, recolher, renomear e apagar', () => {
   const { desk, file } = setup();
   const svc = createBoxService({ dirs: [desk], file });
