@@ -2,7 +2,7 @@
 // escreve as variáveis do tema e carrega um layout com os widgets ativos.
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, execFile } = require('child_process');
 
 const SUITE = 'Vitral';
 const SETTINGS_DIR = path.join(process.env.APPDATA || '', 'Rainmeter');
@@ -112,7 +112,52 @@ function bang(...args) {
 
 const loadLayout = (name) => bang('!LoadLayout', name);
 
+// Linhas do .ini com a seção a que cada uma pertence.
+function iniLines(text) {
+  let section = null;
+  return String(text).split(/\r?\n/).map((line) => {
+    const m = line.trim().match(/^\[(.+)\]$/);
+    if (m) section = m[1];
+    return { line, section, isHeader: !!m };
+  });
+}
+
+const isSuite = (section) => !!section && section.toLowerCase().startsWith(SUITE.toLowerCase() + '\\');
+
+// Seções "[Vitral\...]" com Active diferente de 0 no Rainmeter.ini.
+function activeSuiteConfigs(iniText) {
+  return iniLines(iniText)
+    .filter(({ line, section, isHeader }) => !isHeader && isSuite(section) && /^\s*Active=\s*[1-9]/i.test(line))
+    .map(({ section }) => section);
+}
+
+function isRunning() {
+  return new Promise((resolve) => {
+    execFile('tasklist', ['/FI', 'IMAGENAME eq Rainmeter.exe', '/NH'], { windowsHide: true }, (err, out) =>
+      resolve(!err && /Rainmeter\.exe/i.test(out)));
+  });
+}
+
+// Desliga os widgets do v1 (que agora são desenhados pelo próprio Vitral).
+// Com o Rainmeter aberto, manda !DeactivateConfig; fechado, só marca Active=0 no .ini,
+// para não abrir o Rainmeter à toa.
+async function deactivateSuite() {
+  const file = path.join(SETTINGS_DIR, 'Rainmeter.ini');
+  let text;
+  try { text = readIni(file); } catch { return []; }
+  const configs = activeSuiteConfigs(text);
+  if (!configs.length) return [];
+  if (findExe() && (await isRunning())) {
+    for (const c of configs) await bang('!DeactivateConfig', c);
+  } else {
+    const out = iniLines(text).map(({ line, section, isHeader }) =>
+      (!isHeader && configs.includes(section) && /^\s*Active=/i.test(line) ? 'Active=0' : line));
+    writeIni(file, out.join('\n'));
+  }
+  return configs;
+}
+
 module.exports = {
   SUITE, BACKUP_LAYOUT, status, skinPath, resourcesDir, writeSuite, resetResourceDir,
-  backupCurrentLayout, writeLayout, loadLayout, bang,
+  backupCurrentLayout, writeLayout, loadLayout, bang, activeSuiteConfigs, deactivateSuite,
 };

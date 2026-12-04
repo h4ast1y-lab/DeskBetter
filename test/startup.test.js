@@ -1,0 +1,80 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { createStartup } = require('../src/startup');
+
+// Caminhos tão longos quanto os reais (a pasta da sessão do app): o comando inteiro passaria de
+// 260 caracteres, o limite da chave Run do Windows.
+const appPath = String.raw`C:\Users\fulano\AppData\Local\Claude-Data\claude_xxxxxxxxxxxxx\scratch-workspaces\3be9c689-98d3-4edf-8fa2-75f87f8f7c46\a7c53945-f76c-40f7-8606-79c48452b1dc\scratch-2026-12-04-0ec387\vitral`;
+const execPath = String.raw`${appPath}\node_modules\electron\dist\electron.exe`;
+
+function setup({ legacyOn = false } = {}) {
+  const startupDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vitral-inicializar-'));
+  const calls = { shortcuts: [], legacyRemoved: 0 };
+  const startup = createStartup({
+    startupDir,
+    execPath,
+    appPath,
+    // No app de verdade é shell.writeShortcutLink; aqui grava um arquivo no lugar do atalho.
+    writeShortcut: (file, operation, options) => {
+      calls.shortcuts.push({ file, operation, options });
+      fs.writeFileSync(file, JSON.stringify(options));
+      return true;
+    },
+    legacyIsOn: () => legacyOn,
+    removeLegacy: () => { calls.legacyRemoved++; legacyOn = false; },
+  });
+  return { startup, startupDir, calls };
+}
+
+test('início: ligar cria o atalho "Vitral" na pasta Inicializar, abrindo escondido', () => {
+  const { startup, startupDir, calls } = setup();
+  startup.setOn(true);
+  assert.equal(startup.isOn(), true);
+  assert.deepEqual(calls.shortcuts, [{
+    file: path.join(startupDir, 'Vitral.lnk'),
+    operation: 'create',
+    options: { target: execPath, args: `"${appPath}" --hidden`, cwd: appPath, description: 'Vitral' },
+  }]);
+});
+
+test('início: o comando longo antigo da chave Run sai, porque o Windows ignora mais de 260 caracteres', () => {
+  assert.ok(`"${execPath}" "${appPath}" --hidden`.length > 260);
+  const { startup, calls } = setup();
+  startup.setOn(true);
+  assert.equal(calls.legacyRemoved, 1);
+});
+
+test('início: desligar apaga o atalho e a entrada antiga', () => {
+  const { startup, calls } = setup();
+  startup.setOn(true);
+  startup.setOn(false);
+  assert.equal(startup.isOn(), false);
+  assert.equal(calls.legacyRemoved, 2);
+});
+
+test('início: ao abrir, refaz o atalho ligado com o caminho atual (pasta do projeto mudou)', () => {
+  const { startup, calls } = setup();
+  startup.setOn(true);
+  startup.refresh();
+  assert.equal(calls.shortcuts.length, 2);
+  assert.equal(calls.shortcuts[1].options.target, execPath);
+});
+
+test('início: ao abrir, não recria o atalho que o usuário desligou, mas tira a entrada antiga', () => {
+  const { startup, calls } = setup();
+  startup.refresh();
+  assert.equal(startup.isOn(), false);
+  assert.equal(calls.shortcuts.length, 0);
+  assert.equal(calls.legacyRemoved, 1);
+});
+
+test('início: quem já estava ligado pela entrada antiga passa para o atalho', () => {
+  const { startup, calls } = setup({ legacyOn: true });
+  startup.refresh();
+  assert.equal(startup.isOn(), true);
+  assert.equal(calls.shortcuts.length, 1);
+  assert.equal(calls.legacyRemoved, 1);
+});

@@ -1,50 +1,74 @@
 // Vitral: painel de controle dos temas do Windows.
 const fs = require('fs');
 const path = require('path');
-const http = require('http');
 const { pathToFileURL } = require('url');
-const { app, BrowserWindow, Tray, Menu, ipcMain, dialog, protocol, net } = require('electron');
+const { spawn } = require('child_process');
+const { app, BrowserWindow, Tray, Menu, ipcMain, dialog, protocol, net, shell } = require('electron');
 
 const themes = require('./src/themes');
 const we = require('./src/wallpaperEngine');
 const rm = require('./src/rainmeter');
 const media = require('./src/media');
-const { applyTheme } = require('./src/apply');
-const { WIDGETS } = require('./src/skins');
+const { applyTheme, siteIcon, galleryImages } = require('./src/apply');
+const desktop = require('./src/desktop');
+const surface = require('./src/desktop/surface');
+const { isWebUrl } = require('./src/desktop/safe');
+const { itemIcon } = require('./src/desktop/itemIcons');
+const { createIconsGuard } = require('./src/desktop/iconsGuard');
+const watchdog = require('./src/watchdog');
+const { readItopBoxes, itopGroups } = require('./src/desktop/itopImport');
+const { createStartup } = require('./src/startup');
+const w32 = require('./src/native/win32');
 
-const PORT = 47821;
+const UI_DIR = path.join(__dirname, 'ui');
+const WIDGETS = [
+  ['Painel', 'Painel de vidro'],
+  ['Lateral', 'Barra de sites'],
+  ['Relogio', 'Relógio e data'],
+  ['Calendario', 'Calendário'],
+  ['Saudacao', 'Saudação'],
+  ['Galeria', 'Galeria de imagens'],
+  ['Player', 'Player de música'],
+];
 let win = null;
 let tray = null;
 let quitting = false;
+let icons = null; // guarda dos ícones do Windows
 
-if (!app.requestSingleInstanceLock()) app.quit();
+// Uma segunda cópia só chama a primeira e sai, sem tocar na área de trabalho nem nos ícones.
+const isPrimary = app.requestSingleInstanceLock();
+if (!isPrimary) app.quit();
 app.on('second-instance', () => showWindow());
 
-protocol.registerSchemesAsPrivileged([{ scheme: 'vfile', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'vfile', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  { scheme: 'vitral', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+]);
 
 // ---------- configurações simples (tema ativo) ----------
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 const readSettings = () => { try { return JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); } catch { return {}; } };
 const writeSettings = (s) => fs.writeFileSync(settingsFile(), JSON.stringify({ ...readSettings(), ...s }, null, 2));
 
-// ---------- servidor local para o widget de música do Rainmeter ----------
-function startServer() {
-  const server = http.createServer((req, res) => {
-    const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
-    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-    if (url.pathname === '/np') {
-      const np = media.now();
-      const clean = (s) => String(s || '').replace(/[|\r\n]/g, ' ');
-      const title = np.status === 'Closed' || !np.title ? 'Nada tocando' : np.title;
-      return res.end(`${clean(title)}|${clean(np.artist)}|${np.status}`);
-    }
-    const m = url.pathname.match(/^\/media\/(toggle|next|prev)$/);
-    if (m) { media.command(m[1]); return res.end('ok'); }
-    res.statusCode = 404;
-    res.end('?');
+const vfileUrl = (file) => `vfile://local/${encodeURIComponent(file)}`;
+
+// ---------- protocolos ----------
+function registerProtocols() {
+  // Imagens locais (prévias do Wallpaper Engine, ícones de sites, galeria).
+  protocol.handle('vfile', (req) => {
+    const p = decodeURIComponent(new URL(req.url).pathname.replace(/^\//, ''));
+    if (!/\.(png|jpe?g|gif|bmp|webp)$/i.test(p)) return new Response('', { status: 403 });
+    return net.fetch(pathToFileURL(p).toString());
   });
-  server.on('error', (e) => console.error('Servidor local:', e.message));
-  server.listen(PORT, '127.0.0.1');
+  // Páginas dos cartões da área de trabalho: só arquivos dentro da pasta ui.
+  protocol.handle('vitral', async (req) => {
+    const url = new URL(req.url);
+    const file = path.normalize(path.join(UI_DIR, decodeURIComponent(url.pathname)));
+    if (url.host !== 'app' || !file.startsWith(UI_DIR + path.sep)) return new Response('', { status: 403 });
+    const res = await net.fetch(pathToFileURL(file).toString());
+    if (!/\.m?js$/i.test(file)) return res;
+    return new Response(res.body, { status: res.status, headers: { 'content-type': 'text/javascript; charset=utf-8' } });
+  });
 }
 
 // ---------- janela e bandeja ----------
@@ -92,9 +116,66 @@ async function createTray() {
   refreshTrayMenu();
 }
 
+// ---------- ícones do Windows e início com o Windows ----------
+// Os ícones ficam escondidos enquanto as caixas estão na tela. Um vigia separado os devolve se
+// o Vitral cair; ao sair (ou ao desligar o PC) o próprio Vitral os devolve.
+function startIconsGuard() {
+  const flagFile = path.join(app.getPath('userData'), 'icones-escondidos.flag');
+  icons = createIconsGuard({ setVisible: (v) => w32.setDesktopIconsVisible(v), flagFile });
+  icons.recoverIfNeeded(); // a última sessão terminou sem devolver os ícones
+  spawn(watchdog.ensureVigiaExe(process.execPath), [path.join(__dirname, 'src', 'watchdog.js'), '--launch', String(process.pid), flagFile], {
+    ...watchdog.detachedOpts,
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+  }).unref();
+  showWindowsIcons(!!readSettings().showWindowsIcons);
+}
+
+// true: ícones do Windows à vista e caixas desligadas; false: o contrário.
+function showWindowsIcons(show) {
+  desktop.setBoxesEnabled(!show);
+  if (show) icons.restore();
+  else icons.hide();
+}
+
+function setWindowsIcons(show) {
+  writeSettings({ showWindowsIcons: show });
+  showWindowsIcons(show);
+  refreshTrayMenu();
+}
+
+// Ao entrar no Windows o Vitral abre só na bandeja, sem a janela do editor. O atalho fica na pasta
+// Inicializar (src/startup.js diz por que não a chave Run); legacyLoginItem é a entrada antiga.
+const legacyLoginItem = () => ({ path: process.execPath, args: [app.getAppPath(), '--hidden'] });
+let startup = null;
+const getStartup = () => startup ??= createStartup({
+  startupDir: path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup'),
+  execPath: process.execPath,
+  appPath: app.getAppPath(),
+  writeShortcut: (file, operation, options) => shell.writeShortcutLink(file, operation, options),
+  legacyIsOn: () => app.getLoginItemSettings(legacyLoginItem()).openAtLogin,
+  removeLegacy: () => app.setLoginItemSettings({ openAtLogin: false, ...legacyLoginItem() }),
+});
+const startsWithWindows = () => getStartup().isOn();
+
+function setStartWithWindows(on) {
+  try { getStartup().setOn(!!on); } catch (err) { console.error('[vitral] iniciar com o Windows:', err.message); }
+  refreshTrayMenu();
+}
+
+// Ligado por padrão uma única vez; se o usuário desmarcar, fica desmarcado.
+function applyStartDefault() {
+  if (readSettings().startDefaultApplied) {
+    try { getStartup().refresh(); } catch (err) { console.error('[vitral] iniciar com o Windows:', err.message); }
+    return;
+  }
+  setStartWithWindows(true);
+  writeSettings({ startDefaultApplied: true });
+}
+
 function refreshTrayMenu() {
   if (!tray) return;
-  const active = readSettings().activeTheme;
+  const s = readSettings();
+  const active = s.activeTheme;
   const items = themes.list().map((t) => ({
     label: t.name,
     type: 'radio',
@@ -107,6 +188,9 @@ function refreshTrayMenu() {
     { label: 'Aplicar tema', enabled: false },
     ...items,
     { type: 'separator' },
+    { label: 'Mostrar ícones do Windows', type: 'checkbox', checked: !!s.showWindowsIcons, click: (item) => setWindowsIcons(item.checked) },
+    { label: 'Iniciar com o Windows', type: 'checkbox', checked: startsWithWindows(), click: (item) => setStartWithWindows(item.checked) },
+    { type: 'separator' },
     { label: 'Sair', click: () => { quitting = true; app.quit(); } },
   ]));
 }
@@ -114,7 +198,7 @@ function refreshTrayMenu() {
 async function doApply(id) {
   const theme = themes.list().find((t) => t.id === id);
   if (!theme) return [{ ok: false, text: 'Tema não encontrado' }];
-  const steps = await applyTheme(theme, { port: PORT });
+  const steps = await applyTheme(theme);
   writeSettings({ activeTheme: id });
   refreshTrayMenu();
   win?.webContents.send('theme-applied', { id, steps });
@@ -128,7 +212,6 @@ function registerIpc() {
     rainmeter: rm.status(),
     activeTheme: readSettings().activeTheme || null,
     widgets: WIDGETS,
-    port: PORT,
   }));
   ipcMain.handle('themes:list', () => themes.list());
   ipcMain.handle('themes:defaults', () => themes.defaults());
@@ -142,31 +225,161 @@ function registerIpc() {
     const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
     return r.canceled ? null : r.filePaths[0];
   });
-  ipcMain.handle('pick:program', async () => {
-    const r = await dialog.showOpenDialog(win, {
-      properties: ['openFile'],
-      filters: [{ name: 'Programas e atalhos', extensions: ['exe', 'lnk', 'bat', 'cmd', 'url'] }, { name: 'Todos', extensions: ['*'] }],
-    });
-    return r.canceled ? null : r.filePaths[0];
+  media.onChange((np) => {
+    win?.webContents.send('media', np);
+    desktop.send('media', np);
   });
-  media.onChange((np) => win?.webContents.send('media', np));
+  registerDesktopIpc();
+}
+
+// Pedidos do anfitrião dos cartões; qualquer outra página é ignorada.
+function registerDesktopIpc() {
+  const fromHost = (e) => desktop.isHost(e.sender);
+  ipcMain.handle('desktop:getLayout', (e) => (fromHost(e) ? desktop.getLayout() : null));
+  ipcMain.handle('desktop:setCard', (e, name, spec) => {
+    const r = spec?.rect;
+    const ok = r && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(r[k]));
+    if (!fromHost(e) || typeof name !== 'string' || !ok) return false;
+    surface.setCard(name, {
+      rect: { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) },
+      radius: Number(spec.radius) || 0,
+      blur: !!spec.blur,
+      clickThrough: !!spec.clickThrough,
+    });
+    return true;
+  });
+  ipcMain.handle('desktop:openUrl', (e, url) => {
+    if (fromHost(e) && isWebUrl(url)) shell.openExternal(url);
+  });
+  ipcMain.handle('desktop:siteIcon', async (e, url) => {
+    if (!fromHost(e) || !isWebUrl(url)) return null;
+    const file = await siteIcon(url).catch(() => null);
+    return file ? vfileUrl(file) : null;
+  });
+  ipcMain.handle('desktop:gallery', (e) =>
+    (fromHost(e) ? galleryImages(desktop.currentTheme()?.galleryFolder).map(vfileUrl) : []));
+  ipcMain.handle('desktop:openGallery', (e) => {
+    const folder = desktop.currentTheme()?.galleryFolder;
+    if (fromHost(e) && folder) shell.openPath(folder);
+  });
+  registerBoxIpc(fromHost);
+}
+
+// ---------- caixas ----------
+const fromVitral = (e) => desktop.isHost(e.sender) || (win && !win.isDestroyed() && e.sender === win.webContents);
+const boxItem = (id) => desktop.boxService()?.item(id);
+
+function openItem(item) {
+  if (!item) return;
+  if (item.kind === 'recycle') {
+    spawn('explorer.exe', ['shell:RecycleBinFolder'], { detached: true, stdio: 'ignore' }).unref();
+  } else {
+    shell.openPath(item.path);
+  }
+}
+
+async function trashItem(item) {
+  const { response } = await dialog.showMessageBox({
+    type: 'warning',
+    title: 'Vitral',
+    message: `Mover "${item.name}" para a Lixeira?`,
+    detail: 'O item sai da área de trabalho. Dá para recuperá-lo abrindo a Lixeira.',
+    buttons: ['Mover para a Lixeira', 'Cancelar'],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+  });
+  if (response === 0) await shell.trashItem(item.path).catch((err) => dialog.showErrorBox('Vitral', err.message));
+}
+
+// Renomear, criar e apagar caixas ficam na aba Caixas do Vitral.
+function openBoxesTab(action, boxId) {
+  showWindow();
+  // Aberto escondido (início com o Windows), o editor acabou de ser criado: espera a página.
+  const send = () => win.webContents.send('open-tab', { tab: 'caixas', action, boxId });
+  if (win.webContents.isLoading()) win.webContents.once('did-finish-load', send);
+  else send();
+}
+
+function registerBoxIpc(fromHost) {
+  ipcMain.handle('boxes:get', (e) => (fromHost(e) ? desktop.getBoxes() : fromVitral(e) ? desktop.boxService()?.state() : null));
+  ipcMain.handle('boxes:update', (e, op) => (fromVitral(e) ? desktop.boxService()?.update(op) : null));
+  ipcMain.handle('boxes:icon', async (e, id) => {
+    if (!fromHost(e)) return null;
+    const file = await itemIcon(boxItem(id)).catch(() => null);
+    return file ? vfileUrl(file) : null;
+  });
+  ipcMain.handle('boxes:open', (e, id) => { if (fromHost(e)) openItem(boxItem(id)); });
+  ipcMain.handle('boxes:itemMenu', (e, id) => {
+    const item = boxItem(id);
+    const svc = desktop.boxService();
+    if (!fromHost(e) || !item) return;
+    const box = svc.boxOf(id);
+    const recycle = item.kind === 'recycle';
+    Menu.buildFromTemplate([
+      { label: 'Abrir', click: () => openItem(item) },
+      { label: 'Mostrar no Explorador', enabled: !recycle, click: () => shell.showItemInFolder(item.path) },
+      { type: 'separator' },
+      { label: 'Mover para a Lixeira…', enabled: !recycle, click: () => trashItem(item) },
+      { label: 'Tirar da caixa', enabled: !!box && box.id !== 'novos', click: () => svc.update({ type: 'move', itemId: id, toBoxId: 'novos' }) },
+    ]).popup({ window: surface.windowOf(`caixa:${box?.id}`) });
+  });
+  ipcMain.handle('boxes:boxMenu', (e, id) => {
+    if (!fromHost(e)) return;
+    Menu.buildFromTemplate([
+      { label: 'Renomear…', click: () => openBoxesTab('rename', id) },
+      { label: 'Nova caixa…', click: () => openBoxesTab('create', id) },
+      { type: 'separator' },
+      { label: 'Apagar caixa…', enabled: id !== 'novos', click: () => openBoxesTab('delete', id) },
+    ]).popup({ window: surface.windowOf(`caixa:${id}`) });
+  });
+}
+
+// Quando o Explorador reinicia, o Wallpaper Engine às vezes fica sem desenhar o papel de parede.
+function reapplyWallpaper() {
+  setTimeout(() => {
+    const theme = themes.list().find((t) => t.id === readSettings().activeTheme);
+    const file = theme?.wallpaper?.projectFile;
+    if (file && fs.existsSync(file)) we.applyWallpaper(file, theme.monitor).catch(() => {});
+  }, 3000);
+}
+
+// Ao abrir, volta a mostrar os widgets e as caixas do tema ativo (o papel de parede o Wallpaper
+// Engine já guarda). Sem tema ativo, mostra só as caixas, com as cores padrão.
+async function restoreActiveTheme() {
+  const active = themes.list().find((t) => t.id === readSettings().activeTheme);
+  if (active && active.rainmeter.mode !== 'layout') await rm.deactivateSuite().catch(() => {});
+  await desktop.applyDesktopTheme(active || { ...themes.defaults(), rainmeter: { mode: 'layout', layout: '' } });
 }
 
 app.whenReady().then(async () => {
-  // Deixa a interface mostrar imagens locais (prévias do Wallpaper Engine) só por este protocolo.
-  protocol.handle('vfile', (req) => {
-    const p = decodeURIComponent(new URL(req.url).pathname.replace(/^\//, ''));
-    if (!/\.(png|jpe?g|gif|bmp|webp)$/i.test(p)) return new Response('', { status: 403 });
-    return net.fetch(pathToFileURL(p).toString());
-  });
+  if (!isPrimary) return;
+  registerProtocols();
   registerIpc();
-  startServer();
   media.start();
-  createWindow();
+  // Primeira organização: as caixas do iTop, uma única vez.
+  const firstOrganization = !readSettings().itopImported;
+  await desktop.startDesktop({
+    boxImport: firstOrganization ? itopGroups(readItopBoxes()) : null,
+    preload: path.join(__dirname, 'preload.js'),
+    onExplorerRestart: reapplyWallpaper,
+    onSessionEnd: () => icons?.restore(),
+    boxDirs: [app.getPath('desktop'), path.join(process.env.PUBLIC || 'C:\\Users\\Public', 'Desktop')],
+    boxFile: path.join(app.getPath('userData'), 'boxes.json'),
+  });
+  if (firstOrganization) writeSettings({ itopImported: true });
+  startIconsGuard();
+  applyStartDefault();
+  if (!process.argv.includes('--hidden')) createWindow();
   await createTray();
   // Para testes: VITRAL_APPLY=id-do-tema aplica o tema ao abrir e mostra o resultado.
   if (process.env.VITRAL_APPLY) console.log(JSON.stringify(await doApply(process.env.VITRAL_APPLY)));
+  else await restoreActiveTheme();
 });
 
-app.on('before-quit', () => { quitting = true; media.stop(); });
+app.on('before-quit', () => {
+  quitting = true;
+  media.stop();
+  icons?.restore();
+});
 app.on('window-all-closed', (e) => e.preventDefault());

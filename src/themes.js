@@ -3,7 +3,6 @@ const fs = require('fs');
 const path = require('path');
 
 const DIR = path.join(__dirname, '..', 'themes');
-const LOCAL = process.env.LOCALAPPDATA || '';
 const HOME = process.env.USERPROFILE || '';
 
 const slug = (s) =>
@@ -17,10 +16,12 @@ function defaults() {
     clock24: true,
     wallpaper: null, // { projectFile, title, preview }
     monitor: '',
-    rainmeter: { mode: 'vitral', layout: '' },
+    // mode: 'none' = widgets do Vitral; 'layout' = carregar um layout existente do Rainmeter
+    rainmeter: { mode: 'none', layout: '' },
     colors: { accent: '#8b7cf6', glass: '#ffffff', glassAlpha: 70, text: '#1e1e2a', card: '#1c1c22', cardText: '#ffffff' },
     fonts: { text: 'Segoe UI Variable Display', clock: 'Consolas' },
-    widgets: { Painel: true, Lateral: true, Relogio: true, Calendario: true, Saudacao: true, Galeria: true, Player: true, Dock: true },
+    widgets: { Painel: true, Lateral: true, Relogio: true, Calendario: true, Saudacao: true, Galeria: true, Player: true },
+    boxes: { iconSize: 'medio' },
     searchUrl: 'https://www.google.com',
     links: [
       { name: 'TikTok', url: 'https://www.tiktok.com' },
@@ -29,26 +30,25 @@ function defaults() {
       { name: 'Instagram', url: 'https://www.instagram.com' },
       { name: 'X', url: 'https://x.com' },
     ],
-    dock: [
-      { name: 'Explorador', run: 'C:\\Windows\\explorer.exe', args: '' },
-      { name: 'Spotify', run: 'shell:AppsFolder\\SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify', args: '', iconSite: 'spotify.com' },
-      { name: 'Brave', run: 'C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe', args: '' },
-      { name: 'Discord', run: path.join(LOCAL, 'Discord', 'Update.exe'), args: '--processStart Discord.exe', iconSite: 'discord.com' },
-      { name: 'Steam', run: 'C:\\Program Files (x86)\\Steam\\steam.exe', args: '' },
-    ],
     galleryFolder: path.join(HOME, 'Pictures'),
   };
 }
 
-// Completa um tema com os valores padrão que faltarem.
+// Completa um tema com os valores padrão que faltarem e migra temas do v1
+// (widgets do Rainmeter e dock própria saíram no v2).
 function normalize(t) {
   const d = defaults();
+  const { dock: _dock, ...rest } = t;
+  const rainmeter = { ...d.rainmeter, ...(t.rainmeter || {}) };
+  if (rainmeter.mode === 'vitral') rainmeter.mode = 'none';
+  const { Dock: _Dock, ...widgets } = { ...d.widgets, ...(t.widgets || {}) };
   return {
-    ...d, ...t,
-    rainmeter: { ...d.rainmeter, ...(t.rainmeter || {}) },
+    ...d, ...rest,
+    rainmeter,
     colors: { ...d.colors, ...(t.colors || {}) },
     fonts: { ...d.fonts, ...(t.fonts || {}) },
-    widgets: { ...d.widgets, ...(t.widgets || {}) },
+    widgets,
+    boxes: { ...d.boxes, ...(t.boxes || {}) },
   };
 }
 

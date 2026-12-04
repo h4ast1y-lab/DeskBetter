@@ -1,33 +1,93 @@
-# Vitral (protótipo)
+# Vitral
 
-Painel de controle de temas para o Windows. Um tema junta:
+Personaliza a área de trabalho do Windows 11 com temas completos. Um tema junta:
 
 - **papel de parede**, aplicado pelo Wallpaper Engine;
-- **widgets** (painel de vidro, atalhos, relógio, calendário, saudação, galeria, player, dock), desenhados pelo Rainmeter;
-- **cores, nome, atalhos e programas da dock**.
+- **widgets de vidro** desenhados pelo próprio Vitral (relógio, calendário, saudação, galeria, player de música e barra de sites), com desfoque de verdade;
+- **cores** e **tamanho dos ícones das caixas**.
+
+As **caixas** de vidro, no alto da tela, organizam os ícones da área de trabalho (substituem o iTop Easy Desktop). A **barra de tarefas** vira uma dock de vidro pelo Windhawk (veja abaixo).
 
 ## Abrir
+
+O Vitral abre sozinho quando você entra na conta, só na bandeja (perto do relógio), sem a janela do editor. Para abrir à mão, numa pasta do projeto:
 
 ```powershell
 npm start
 ```
 
-Fechar a janela não encerra o app: ele fica na bandeja (perto do relógio), porque o player de música depende dele. Para sair, use o botão direito no ícone da bandeja e depois **Sair**.
+Clique com o botão direito no ícone da bandeja para:
+
+- **Abrir o Vitral**: o editor de temas (abas Geral, Papel de parede, Cores, Widgets, Atalhos e Caixas);
+- **Aplicar tema**;
+- **Mostrar ícones do Windows**: desliga as caixas e mostra os ícones normais (a organização continua guardada);
+- **Iniciar com o Windows**: liga ou desliga o atalho de início;
+- **Sair**.
+
+## Caixas
+
+- As caixas **só organizam**: nunca movem, renomeiam ou apagam arquivos sozinhas. "Mover para a Lixeira" sempre pergunta antes.
+- Mostram o que está em `%USERPROFILE%\Desktop`, em `C:\Users\Public\Desktop` e a Lixeira. Arquivo novo cai em **Novos**.
+- Botão direito num ícone: Abrir, Mostrar no Explorador, Mover para a Lixeira…, Tirar da caixa. No título da caixa: Renomear…, Nova caixa…, Apagar caixa… (os itens voltam para Novos).
+- Na primeira vez, o Vitral copiou a organização do iTop (Programas, Pastas e Coisas).
+- Se o Vitral fechar ou travar, os ícones normais do Windows voltam em até 3 segundos (um processo à parte, o "vigia", cuida disso).
+
+## Barra de tarefas (Windhawk)
+
+Instalado em 04/12/2026:
+
+- **Windhawk 1.7.3**, pelo winget (`RamenSoftware.Windhawk`, do site oficial windhawk.net);
+- módulos do Windhawk:
+  - **Windows 11 Taskbar Styler**: tema **LiquidGlass** (a alternativa comparada é o FrostyGlass) e **Click-through taskbar** ligado, para o clique passar pelas partes vazias da barra;
+  - **Taskbar tray auto-hide (show on hover)**: o relógio e os ícones da direita aparecem ao passar o mouse;
+  - **Taskbar height and icon size**: barra de 52 px e ícones de 32 px;
+  - **Taskbar tray system icon tweaks**: instalado sem esconder nada (dá para esconder volume, rede etc. nas configurações dele).
+
+Para desfazer: abra o Windhawk e desligue ou remova cada módulo. Para tirar o Windhawk inteiro:
+
+```powershell
+winget uninstall RamenSoftware.Windhawk
+```
+
+## Voltar ao estado anterior
+
+| O que mudou | Como voltar |
+|---|---|
+| Widgets e papel de parede | aplique o tema **Como era antes** (volta para o seu layout antigo do Rainmeter) |
+| Ícones da área de trabalho | bandeja → **Mostrar ícones do Windows**, ou **Sair** do Vitral |
+| Início com o Windows | bandeja → desmarque **Iniciar com o Windows** (apaga o atalho `Vitral.lnk`) |
+| iTop fora do início | o serviço do iTop está em Manual. Para voltar, num PowerShell como administrador: `Set-Service iTopEasyDesktopService -StartupType Automatic; Start-Service iTopEasyDesktopService` |
+| Barra de tarefas | veja a seção acima |
+
+Com "Efeitos de transparência" desligado nas Configurações do Windows (ou no modo Economia de energia), os cartões ficam com fundo colorido translúcido, sem desfoque.
 
 ## Onde fica cada coisa
 
 | O quê | Onde |
 |---|---|
 | Temas | `themes/*.json` (um arquivo por tema) |
-| Widgets gerados | `Documentos\Rainmeter\Skins\Vitral` |
-| Layout do Rainmeter | `%APPDATA%\Rainmeter\Layouts\Vitral` |
-| Seu layout antigo | `%APPDATA%\Rainmeter\Layouts\Antes do Vitral` (o tema "Como era antes" volta para ele) |
+| Configurações do app | `%APPDATA%\vitral\settings.json` |
+| Caixas e posição de cada ícone | `%APPDATA%\vitral\boxes.json` |
+| Ícones de sites baixados | `%APPDATA%\vitral\icon-cache\` |
+| Aviso de "ícones escondidos" | `%APPDATA%\vitral\icones-escondidos.flag` (o vigia usa para devolver os ícones) |
+| Atalho de início | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\Vitral.lnk` |
+| Seu layout antigo do Rainmeter | `%APPDATA%\Rainmeter\Layouts\Antes do Vitral` |
+| Dados do iTop (intactos) | `%LOCALAPPDATA%\iTop Easy Desktop\` |
 
 ## Arquivos do app
 
-- `main.js`: janela, bandeja e servidor local (porta 47821) que o player do Rainmeter consulta
-- `src/apply.js`: aplica um tema (papel de parede, ícones, galeria, widgets)
-- `src/skins.js`: gera os widgets do Rainmeter
-- `src/wallpaperEngine.js` e `src/rainmeter.js`: integrações
+- `main.js`: bandeja, editor, menus das caixas e início com o Windows
+- `src/desktop/`: cartões de vidro (`surface`, `layout`, `glass`), caixas (`boxes`, `boxStore`, `boxService`, `items`, `itemIcons`), importação do iTop (`itopImport`) e proteção dos ícones (`iconsGuard`)
+- `src/watchdog.js`: o vigia que devolve os ícones se o Vitral cair
+- `src/startup.js`: o atalho de início com o Windows
+- `src/native/win32.js`: chamadas ao Windows (koffi)
+- `src/apply.js`, `src/themes.js`, `src/wallpaperEngine.js`, `src/rainmeter.js`: temas e integrações
 - `src/media.ps1` e `src/media.js`: leem o que está tocando pelos controles de mídia do Windows
-- `ui/`: a interface
+- `ui/`: o editor; `ui/desktop/`: a janela anfitriã e os widgets
+- `tools/`: scripts de conferência (janelas, ordem, captura da área de trabalho)
+
+## Testes
+
+```powershell
+npm test
+```

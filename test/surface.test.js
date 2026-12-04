@@ -1,0 +1,82 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createRepinner, openOptions } = require('../src/desktop/surface');
+
+test('repina quando o Progman muda', () => {
+  let h = 1n;
+  let n = 0;
+  const r = createRepinner({ findProgman: () => h, repin: () => n++ });
+  r.tick(); r.tick(); h = 2n; r.tick(); r.tick();
+  assert.equal(n, 1);
+});
+
+test('não repina enquanto o Progman não existe', () => {
+  let h = null;
+  let n = 0;
+  const r = createRepinner({ findProgman: () => h, repin: () => n++ });
+  r.tick(); h = 5n; r.tick(); r.tick();
+  assert.equal(n, 0);
+});
+
+const rect = { x: 10, y: 20, width: 300, height: 200 };
+
+test('cartão com desfoque usa o acrílico do sistema', () => {
+  const o = openOptions({ rect, blur: true }, 'acrylic');
+  assert.equal(o.backgroundMaterial, 'acrylic');
+  assert.equal(o.transparent, false);
+  assert.equal(o.focusable, false);
+  assert.deepEqual([o.x, o.y, o.width, o.height], [10, 20, 300, 200]);
+});
+
+test('sem efeitos de transparência o cartão fica transparente, sem acrílico', () => {
+  const o = openOptions({ rect, blur: true }, 'tint');
+  assert.equal(o.backgroundMaterial, undefined);
+  assert.equal(o.transparent, true);
+});
+
+test('painel nunca desfoca', () => {
+  const o = openOptions({ rect, blur: false }, 'acrylic');
+  assert.equal(o.backgroundMaterial, undefined);
+  assert.equal(o.transparent, true);
+});
+
+const { EventEmitter } = require('node:events');
+const { keepRestored } = require('../src/desktop/surface');
+test('cartão minimizado (Win+M) volta sozinho, sem pegar o foco', async () => {
+  const win = new EventEmitter();
+  let shown = 0;
+  win.isDestroyed = () => false;
+  win.showInactive = () => { shown++; };
+  keepRestored(win);
+  win.emit('minimize');
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(shown, 1);
+});
+test('janela já fechada não é restaurada', async () => {
+  const win = new EventEmitter();
+  let shown = 0;
+  win.isDestroyed = () => true;
+  win.showInactive = () => { shown++; };
+  keepRestored(win);
+  win.emit('minimize');
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(shown, 0);
+});
+
+test('depois de voltar, o cartão avisa para reempilhar', async () => {
+  const win = new EventEmitter();
+  const calls = [];
+  win.isDestroyed = () => false;
+  win.showInactive = () => calls.push('show');
+  keepRestored(win, () => calls.push('restack'));
+  win.emit('minimize');
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(calls, ['show', 'restack']);
+});
+
+const { bottomOrder } = require('../src/desktop/surface');
+test('para o fundo: o último aberto vai primeiro, e a ordem de abertura se mantém', () => {
+  const names = ['Painel', 'Relogio', 'caixa:novos'];
+  assert.deepEqual(bottomOrder(names), ['caixa:novos', 'Relogio', 'Painel']);
+  assert.deepEqual(names, ['Painel', 'Relogio', 'caixa:novos']);
+});

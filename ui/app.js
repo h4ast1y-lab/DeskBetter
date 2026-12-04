@@ -2,7 +2,8 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const api = window.vitral;
 
-const state = { status: null, themes: [], wallpapers: [], cur: null, selId: null, dirty: false };
+const state = { status: null, themes: [], wallpapers: [], cur: null, selId: null, dirty: false, boxes: null };
+const view = window.boxesView;
 
 const fileUrl = (p) => (p ? `vfile://local/${encodeURIComponent(p)}` : '');
 const favicon = (site) => {
@@ -32,6 +33,7 @@ async function init() {
   state.wallpapers = wp.items;
   state.themes = await api.themes.list();
   if (!state.themes.length) await createStarterThemes();
+  $('#fIconSize').innerHTML = view.ICON_SIZES.map(([v, label]) => `<option value="${v}">${label}</option>`).join('');
   select(state.status.activeTheme && state.themes.some((t) => t.id === state.status.activeTheme)
     ? state.status.activeTheme : state.themes[0].id);
   renderPresets();
@@ -41,6 +43,10 @@ async function init() {
   api.media.onChange(renderMedia);
   renderMedia(await api.media.now());
   api.onApplied(({ id, steps }) => { state.status.activeTheme = id; renderList(); showLog(steps); });
+  api.onOpenTab(openTab);
+  // Voltando para a janela, as caixas podem ter mudado na área de trabalho (sem perder um nome sendo digitado).
+  window.addEventListener('focus', () => { if (!document.activeElement?.closest('#boxList')) loadBoxes(); });
+  await loadBoxes();
 }
 
 async function createStarterThemes() {
@@ -105,12 +111,12 @@ function fillForm() {
   $('#cCard').value = t.colors.card;
   $('#cCardText').value = t.colors.cardText;
   $('#fMode').value = t.rainmeter.mode;
+  $('#fIconSize').value = t.boxes?.iconSize || 'medio';
   $('#fLayout').innerHTML = state.status.rainmeter.layouts.map((l) => `<option ${l === t.rainmeter.layout ? 'selected' : ''}>${esc(l)}</option>`).join('');
   $('#btnDelete').disabled = !t.id;
   renderWallpapers();
   renderToggles();
   renderLinks();
-  renderDock();
 }
 
 function changed() {
@@ -119,10 +125,7 @@ function changed() {
 }
 
 function bindForm() {
-  $$('#tabs button').forEach((b) => b.addEventListener('click', () => {
-    $$('#tabs button').forEach((x) => x.classList.toggle('on', x === b));
-    $$('.tab').forEach((x) => x.classList.toggle('on', x.dataset.tab === b.dataset.tab));
-  }));
+  $$('#tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
   const bind = (sel, fn, ev = 'input') => $(sel).addEventListener(ev, (e) => { fn(e.target.value); changed(); });
   bind('#fName', (v) => (state.cur.name = v));
   bind('#fUser', (v) => (state.cur.userName = v));
@@ -141,20 +144,14 @@ function bindForm() {
   bind('#cCardText', (v) => (state.cur.colors.cardText = v));
   bind('#fMode', (v) => { state.cur.rainmeter.mode = v; renderToggles(); }, 'change');
   bind('#fLayout', (v) => (state.cur.rainmeter.layout = v), 'change');
+  bind('#fIconSize', (v) => (state.cur.boxes = { ...state.cur.boxes, iconSize: v }), 'change');
 
   $('#btnGallery').addEventListener('click', async () => {
     const p = await api.pickFolder();
     if (p) { state.cur.galleryFolder = p; $('#fGallery').value = p; changed(); }
   });
   $('#btnAddLink').addEventListener('click', () => { state.cur.links.push({ name: 'Novo site', url: 'https://' }); renderLinks(); changed(); });
-  $('#btnAddDock').addEventListener('click', async () => {
-    const p = await api.pickProgram();
-    if (!p) return;
-    const name = p.split('\\').pop().replace(/\.[^.]+$/, '');
-    state.cur.dock.push({ name, run: p, args: '' });
-    renderDock();
-    changed();
-  });
+  $('#btnAddBox').addEventListener('click', createBox);
   $('#btnNew').addEventListener('click', async () => {
     if (state.dirty && !confirm('Há alterações não salvas neste tema. Descartar?')) return;
     const base = await api.themes.defaults();
@@ -237,7 +234,7 @@ function renderPresets() {
 function renderToggles() {
   const mode = state.cur.rainmeter.mode;
   $('#layoutPick').classList.toggle('hide', mode !== 'layout');
-  $('#toggles').classList.toggle('hide', mode !== 'vitral');
+  $('#toggles').classList.toggle('hide', mode !== 'none');
   $('#toggles').innerHTML = state.status.widgets.map(([key, label]) => `
     <label class="toggle">${label}<input type="checkbox" data-k="${key}" ${state.cur.widgets[key] !== false ? 'checked' : ''}></label>`).join('');
   $$('#toggles input').forEach((c) => c.addEventListener('change', () => { state.cur.widgets[c.dataset.k] = c.checked; changed(); }));
@@ -276,19 +273,80 @@ function renderLinks() {
   wireList(box, state.cur.links, renderLinks);
 }
 
-function renderDock() {
-  const box = $('#dockList');
-  box.innerHTML = state.cur.dock.map((d, i) => `
-    <div class="item dock">
-      <img src="${d.iconSite ? favicon(d.iconSite) : ''}" alt="">
-      <input type="text" data-i="${i}" data-f="name" value="${esc(d.name)}" placeholder="Nome">
-      <input type="text" data-i="${i}" data-f="run" value="${esc(d.run)}" placeholder="Caminho do programa">
-      <input type="text" data-i="${i}" data-f="args" value="${esc(d.args)}" placeholder="Argumentos">
-      <input type="text" data-i="${i}" data-f="iconSite" value="${esc(d.iconSite || '')}" placeholder="Site do ícone">
-      ${moveBtns(i)}
-    </div>`).join('');
-  wireList(box, state.cur.dock, renderDock);
+// ---------------- caixas ----------------
+// As caixas não fazem parte do tema: cada mudança vai direto para a área de trabalho.
+function showTab(name) {
+  $$('#tabs button').forEach((x) => x.classList.toggle('on', x.dataset.tab === name));
+  $$('.tab').forEach((x) => x.classList.toggle('on', x.dataset.tab === name));
+  if (name === 'caixas') loadBoxes();
 }
+
+function setBoxes(s) {
+  if (!s) return;
+  state.boxes = s;
+  renderBoxes();
+  renderPreviewBoxes();
+}
+
+async function loadBoxes() {
+  setBoxes(await api.boxes.get());
+}
+
+async function updateBoxes(op) {
+  setBoxes(await api.boxes.update(op));
+}
+
+function renderBoxes() {
+  const list = $('#boxList');
+  list.innerHTML = view.boxRows(state.boxes).map((b) => `
+    <div class="item box">
+      <input type="text" data-id="${esc(b.id)}" value="${esc(b.name)}" aria-label="Nome da caixa">
+      <span class="count">${b.count === 1 ? '1 item' : `${b.count} itens`}</span>
+      ${b.canDelete ? `<button class="x" data-id="${esc(b.id)}" title="Apagar caixa">×</button>` : '<span></span>'}
+    </div>`).join('');
+  $$('input', list).forEach((inp) => {
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') inp.blur();
+      if (e.key === 'Escape') { renderBoxes(); }
+    });
+    inp.addEventListener('change', () => updateBoxes({ type: 'rename', id: inp.dataset.id, name: inp.value }));
+  });
+  $$('.x', list).forEach((b) => b.addEventListener('click', () => askDeleteBox(b.dataset.id)));
+}
+
+function focusBox(id) {
+  const inp = $$('#boxList input').find((x) => x.dataset.id === id);
+  if (inp) { inp.focus(); inp.select(); }
+}
+
+async function createBox() {
+  const before = new Set((state.boxes?.boxes || []).map((b) => b.id));
+  await updateBoxes({ type: 'create', name: view.newBoxName(state.boxes) });
+  const added = (state.boxes?.boxes || []).find((b) => !before.has(b.id));
+  if (added) focusBox(added.id);
+}
+
+function askDeleteBox(id) {
+  const row = view.boxRows(state.boxes).find((b) => b.id === id);
+  if (!row || !row.canDelete || !confirm(view.deleteQuestion(row))) return;
+  updateBoxes({ type: 'delete', id });
+}
+
+// Pedido do menu de uma caixa na área de trabalho: { tab: 'caixas', action, boxId }.
+async function openTab({ tab, action, boxId }) {
+  showTab(tab);
+  if (tab !== 'caixas') return;
+  await loadBoxes();
+  if (action === 'rename') focusBox(boxId);
+  else if (action === 'create') createBox();
+  else if (action === 'delete') askDeleteBox(boxId);
+}
+
+function renderPreviewBoxes() {
+  $('#pvBoxes').innerHTML = view.previewBoxes(state.boxes).map((b) => `
+    <div class="pv-box" style="left:calc(var(--s) * ${b.x}px);top:calc(var(--s) * ${b.y}px);width:calc(var(--s) * ${b.width}px);height:calc(var(--s) * ${b.height}px);border-radius:calc(var(--s) * ${b.radius}px)">${esc(b.name)}</div>`).join('');
+}
+
 
 // ---------------- prévia ----------------
 function renderPreview() {
@@ -304,10 +362,10 @@ function renderPreview() {
   document.documentElement.style.setProperty('--accent', c.accent);
   $('#pvBg').style.backgroundImage = t.wallpaper?.preview ? `url('${fileUrl(t.wallpaper.preview)}')` : '';
 
-  const vitral = t.rainmeter.mode === 'vitral';
+  const vitral = t.rainmeter.mode === 'none';
   $$('.pv').forEach((el) => el.classList.toggle('off', !vitral || t.widgets[el.dataset.w] === false));
   $('#pvSide').innerHTML = '<i class="search"></i>' + t.links.map((l) => `<i style="background-image:url('${favicon(l.url)}')"></i>`).join('');
-  $('#pvDock').innerHTML = t.dock.map((d) => `<i style="background-image:url('${favicon(d.iconSite || d.name + '.com')}')"></i>`).join('');
+  renderPreviewBoxes();
   $('#pvName').textContent = t.userName;
   $('#pvInitial').textContent = (t.userName || 'V').trim().charAt(0).toUpperCase();
   renderClock();

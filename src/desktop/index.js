@@ -1,0 +1,136 @@
+// Widgets e caixas da área de trabalho desenhados pelo próprio Vitral.
+// Uma página anfitriã invisível abre os cartões; aqui decidimos onde ficam e que vidro usam.
+const { BrowserWindow, screen, nativeTheme } = require('electron');
+const surface = require('./surface');
+const { computeLayout, cardSpecs, boxSpecs, boxCell } = require('./layout');
+const { glassMode, isLight } = require('./glass');
+const { createBoxService } = require('./boxService');
+const w32 = require('../native/win32');
+
+const HOST_URL = 'vitral://app/desktop/host.html';
+
+let host = null;
+let ready = null;
+let theme = null; // tema em uso (cores das caixas e dos widgets)
+let mode = 'acrylic';
+let cards = {}; // widgets
+let boxCards = {}; // caixas
+let layout = null;
+let boxes = null; // serviço das caixas
+let boxesOn = true; // desligadas quando o usuário prefere os ícones do Windows
+
+const currentLayout = () => computeLayout(screen.getPrimaryDisplay().bounds);
+const widgetsOn = (t) => !!t && t.rainmeter?.mode !== 'layout';
+
+function send(channel, payload) {
+  if (host && !host.isDestroyed()) host.webContents.send(channel, payload);
+}
+
+// Estado das caixas para o anfitrião: caixas, itens que aparecem nelas e a janela de cada uma.
+function boxesPayload() {
+  const state = boxes.state();
+  const iconSize = theme?.boxes?.iconSize || 'medio';
+  const next = boxesOn ? boxSpecs(state.boxes, layout, iconSize) : {};
+  for (const name of Object.keys(boxCards)) if (!next[name]) surface.forgetCard(name);
+  for (const [name, spec] of Object.entries(next)) surface.setCard(name, spec);
+  boxCards = next;
+  const items = {};
+  for (const b of state.boxes) {
+    for (const id of b.items) {
+      const it = boxes.item(id);
+      if (it) items[id] = { id, name: it.name, kind: it.kind };
+    }
+  }
+  return { boxes: state.boxes, items, cards: boxCards, cell: boxCell(iconSize) };
+}
+
+async function publishBoxes() {
+  if (!boxes || !layout || !theme) return;
+  await ready;
+  send('boxes:state', boxesPayload());
+}
+
+async function publish() {
+  await ready;
+  send('desktop:theme', { theme, glassMode: mode, cards, layout });
+  await publishBoxes();
+}
+
+// Mostra os cartões do tema (ou atualiza os abertos). Com um layout do Rainmeter no tema,
+// os widgets somem, mas as caixas ficam (com as cores do tema).
+async function applyDesktopTheme(t) {
+  theme = t;
+  layout = currentLayout();
+  const next = widgetsOn(t) ? cardSpecs(t.widgets, (t.links || []).length, layout) : {};
+  for (const name of Object.keys(cards)) if (!next[name]) surface.forgetCard(name);
+  for (const [name, spec] of Object.entries(next)) surface.setCard(name, spec);
+  cards = next;
+  // O acrílico do Windows segue o tema claro/escuro do app: acompanha a cor do vidro.
+  nativeTheme.themeSource = isLight(t.colors.glass) ? 'light' : 'dark';
+  await publish();
+  return Object.keys(cards);
+}
+
+// "Efeitos de transparência" mudou: os cartões precisam ser recriados com o outro tipo de janela.
+function checkGlass() {
+  const next = glassMode(w32.isTransparencyEnabled());
+  if (next === mode) return;
+  mode = next;
+  surface.setMode(mode);
+  if (theme) applyDesktopTheme(theme);
+}
+
+// Liga ou desliga as janelas das caixas (a organização continua guardada).
+function setBoxesEnabled(on) {
+  boxesOn = !!on;
+  publishBoxes();
+}
+
+// onExplorerRestart: o Explorador reiniciou (o Wallpaper Engine pode ter perdido o papel de parede).
+// onSessionEnd: o Windows está desligando ou saindo da conta.
+// boxDirs/boxFile: pastas da área de trabalho e arquivo onde as caixas ficam guardadas.
+// boxImport: [{ name, ids }] para a primeira organização (vinda do iTop), ou nada.
+function startDesktop({ preload, onExplorerRestart, onSessionEnd, boxDirs, boxFile, boxImport }) {
+  mode = glassMode(w32.isTransparencyEnabled());
+  surface.setMode(mode);
+  host = new BrowserWindow({
+    show: false,
+    webPreferences: { preload, contextIsolation: true, sandbox: true, backgroundThrottling: false },
+  });
+  if (onSessionEnd) host.on('session-end', onSessionEnd);
+  host.webContents.setWindowOpenHandler(({ frameName }) => {
+    const options = surface.optionsFor(frameName);
+    return options ? { action: 'allow', overrideBrowserWindowOptions: options } : { action: 'deny' };
+  });
+  host.webContents.on('did-create-window', (win, { frameName }) => {
+    win.webContents.once('did-finish-load', () => surface.adopt(win, frameName));
+  });
+  host.webContents.on('console-message', (e) => {
+    if (e.level === 'error' || e.level === 'warning' || e.level === 2 || e.level === 3) console.log('[área de trabalho]', e.message);
+  });
+  host.webContents.on('render-process-gone', () => {
+    // Se o desenho dos cartões cair, recarrega e mostra tudo de novo.
+    ready = host.loadURL(HOST_URL);
+    ready.then(publish, () => {});
+  });
+  ready = host.loadURL(HOST_URL);
+
+  boxes = createBoxService({ dirs: boxDirs, file: boxFile, onChange: () => { publishBoxes(); } });
+  boxes.start({ importGroups: boxImport });
+
+  surface.startRepinLoop(onExplorerRestart);
+  setInterval(checkGlass, 30000);
+  screen.on('display-metrics-changed', () => { if (theme) applyDesktopTheme(theme); });
+  return ready;
+}
+
+const isHost = (sender) => !!host && !host.isDestroyed() && sender === host.webContents;
+const currentTheme = () => theme;
+const getLayout = () => ({ layout, cards });
+const boxService = () => boxes;
+const getBoxes = () => (boxes && layout && theme ? boxesPayload() : null);
+
+module.exports = {
+  startDesktop, applyDesktopTheme, isHost, currentTheme, getLayout, send, boxService, getBoxes,
+  setBoxesEnabled,
+};

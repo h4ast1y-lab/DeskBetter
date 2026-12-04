@@ -5,9 +5,13 @@
   "main": "main.js",
   "private": true,
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "test": "node --test \"test/**/*.test.*\""
   },
   "devDependencies": {
     "electron": "^45.6.1"
+  },
+  "dependencies": {
+    "koffi": "^3.4.0"
   }
 }
