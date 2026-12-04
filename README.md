@@ -10,10 +10,19 @@ As **caixas** de vidro, no alto da tela, organizam os ícones da área de trabal
 
 ## Abrir
 
-O Vitral abre sozinho quando você entra na conta, só na bandeja (perto do relógio), sem a janela do editor. Para abrir à mão, numa pasta do projeto:
+O Vitral abre sozinho quando você entra na conta, só na bandeja (perto do relógio), sem a janela do editor. Para abrir (ou reabrir se você tiver fechado pelo **Sair**), dê dois cliques em **`Vitral.exe`** (ou rode `npm start` na pasta do projeto):
+
+- Se o Vitral já estiver rodando na bandeja, `Vitral.exe` traz a janela do editor para frente.
+- Se o Vitral estiver fechado, `Vitral.exe` inicia o app novamente.
+
+## Instalar em outro PC (`VitralSetup.exe`)
+
+Para baixar todo o Vitral do GitHub e instalar as dependências automaticamente (inclusive o Node.js portátil, se não houver Node.js ≥ 22 no PC), execute **`VitralSetup.exe`**. Ele baixa o repositório `h4ast1y-lab/DeskBetter`, instala `electron` e `koffi`, grava `Vitral.exe` e cria os atalhos na Área de Trabalho e no Menu Iniciar.
+
+Para recompilar os executáveis a partir do código-fonte em `installer/`:
 
 ```powershell
-npm start
+powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build.ps1
 ```
 
 Clique com o botão direito no ícone da bandeja para:
@@ -85,6 +94,7 @@ Com "Efeitos de transparência" desligado nas Configurações do Windows (ou no 
 - `src/media.ps1` e `src/media.js`: leem o que está tocando pelos controles de mídia do Windows
 - `ui/`: o editor; `ui/desktop/`: a janela anfitriã e os widgets
 - `tools/`: scripts de conferência (janelas, ordem, captura da área de trabalho)
+- `installer/`: código-fonte do `Vitral.exe` (`VitralLauncher.cs`), do `VitralSetup.exe` (`VitralSetup.cs`) e script de compilação (`build.ps1`)
 
 ## Testes
 

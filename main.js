@@ -21,6 +21,7 @@ const { createStartup } = require('./src/startup');
 const w32 = require('./src/native/win32');
 
 const UI_DIR = path.join(__dirname, 'ui');
+const APP_ICON = path.join(__dirname, 'installer', 'vitral.ico');
 const WIDGETS = [
   ['Painel', 'Painel de vidro'],
   ['Lateral', 'Barra de sites'],
@@ -84,6 +85,7 @@ function createWindow() {
     backgroundMaterial: 'acrylic',
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: '#00000000', symbolColor: '#e8e6f0', height: 44 },
+    ...(fs.existsSync(APP_ICON) ? { icon: APP_ICON } : {}),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
   });
   win.loadFile(path.join(__dirname, 'ui', 'index.html'));
@@ -100,17 +102,18 @@ function createWindow() {
   win.on('close', (e) => {
     if (!quitting) { e.preventDefault(); win.hide(); }
   });
+  win.on('closed', () => { win = null; });
 }
 
 function showWindow() {
-  if (!win) return createWindow();
+  if (!win || win.isDestroyed()) return createWindow();
   if (win.isMinimized()) win.restore(); // show() sozinho não tira a janela da barra de tarefas
   win.show();
   win.focus();
 }
 
 async function createTray() {
-  const icon = await app.getFileIcon(process.execPath, { size: 'small' });
+  const icon = fs.existsSync(APP_ICON) ? APP_ICON : await app.getFileIcon(process.execPath, { size: 'small' });
   tray = new Tray(icon);
   tray.setToolTip('Vitral');
   tray.on('click', showWindow);
@@ -389,6 +392,7 @@ app.whenReady().then(async () => {
 app.on('before-quit', () => {
   quitting = true;
   media.stop();
+  desktop.boxService()?.stop();
   icons?.restore();
 });
 app.on('window-all-closed', (e) => e.preventDefault());
