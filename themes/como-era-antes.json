@@ -1,6 +1,59 @@
 {
   "name": "Como era antes",
   "userName": "Você",
+  "clock24": true,
   "wallpaper": null,
-  "rainmeter": { "mode": "layout", "layout": "Antes do Vitral" }
+  "monitor": "",
+  "rainmeter": {
+    "mode": "layout",
+    "layout": "Antes do Vitral"
+  },
+  "colors": {
+    "accent": "#8b7cf6",
+    "glass": "#ffffff",
+    "glassAlpha": 70,
+    "text": "#1e1e2a",
+    "card": "#1c1c22",
+    "cardText": "#ffffff"
+  },
+  "fonts": {
+    "text": "Segoe UI Variable Display",
+    "clock": "Consolas"
+  },
+  "widgets": {
+    "Painel": true,
+    "Lateral": true,
+    "Relogio": true,
+    "Calendario": true,
+    "Saudacao": true,
+    "Galeria": true,
+    "Player": true
+  },
+  "boxes": {
+    "iconSize": "medio"
+  },
+  "searchUrl": "https://www.google.com",
+  "links": [
+    {
+      "name": "TikTok",
+      "url": "https://www.tiktok.com"
+    },
+    {
+      "name": "YouTube",
+      "url": "https://www.youtube.com"
+    },
+    {
+      "name": "Facebook",
+      "url": "https://www.facebook.com"
+    },
+    {
+      "name": "Instagram",
+      "url": "https://www.instagram.com"
+    },
+    {
+      "name": "X",
+      "url": "https://x.com"
+    }
+  ],
+  "galleryFolder": "C:\\Users\\h4ast\\Pictures"
 }

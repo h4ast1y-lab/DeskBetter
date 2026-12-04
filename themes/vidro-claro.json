@@ -9,11 +9,11 @@
   },
   "monitor": "",
   "rainmeter": {
-    "mode": "vitral",
-    "layout": ""
+    "mode": "none",
+    "layout": "Mond"
   },
   "colors": {
-    "accent": "#3fa36b",
+    "accent": "#18a53b",
     "glass": "#ffffff",
     "glassAlpha": 70,
     "text": "#1e1e2a",
@@ -29,62 +29,23 @@
     "Lateral": true,
     "Relogio": true,
     "Calendario": true,
-    "Saudacao": true,
+    "Saudacao": false,
     "Galeria": true,
-    "Player": true,
-    "Dock": true
+    "Player": true
+  },
+  "boxes": {
+    "iconSize": "medio"
   },
   "searchUrl": "https://www.google.com",
   "links": [
-    {
-      "name": "TikTok",
-      "url": "https://www.tiktok.com"
-    },
     {
       "name": "YouTube",
       "url": "https://www.youtube.com"
     },
     {
-      "name": "Facebook",
-      "url": "https://www.facebook.com"
-    },
-    {
-      "name": "Instagram",
-      "url": "https://www.instagram.com"
-    },
-    {
-      "name": "X",
-      "url": "https://x.com"
+      "name": "Substack",
+      "url": "https://substack.com/"
     }
   ],
-  "dock": [
-    {
-      "name": "Explorador",
-      "run": "C:\\Windows\\explorer.exe",
-      "args": ""
-    },
-    {
-      "name": "Spotify",
-      "run": "shell:AppsFolder\\SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify",
-      "args": "",
-      "iconSite": "spotify.com"
-    },
-    {
-      "name": "Brave",
-      "run": "C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe",
-      "args": ""
-    },
-    {
-      "name": "Discord",
-      "run": "C:\\Users\\h4ast\\AppData\\Local\\Discord\\Update.exe",
-      "args": "--processStart Discord.exe",
-      "iconSite": "discord.com"
-    },
-    {
-      "name": "Steam",
-      "run": "C:\\Program Files (x86)\\Steam\\steam.exe",
-      "args": ""
-    }
-  ],
-  "galleryFolder": "C:\\Users\\h4ast\\Pictures"
+  "galleryFolder": "C:\\Users\\h4ast\\Pictures\\Eatne Tuffum"
 }
