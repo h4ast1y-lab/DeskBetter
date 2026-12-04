@@ -16,6 +16,7 @@ const { isWebUrl } = require('./src/desktop/safe');
 const { itemIcon } = require('./src/desktop/itemIcons');
 const { createIconsGuard } = require('./src/desktop/iconsGuard');
 const watchdog = require('./src/watchdog');
+const { readItopBoxes, itopGroups } = require('./src/desktop/itopImport');
 const w32 = require('./src/native/win32');
 
 const UI_DIR = path.join(__dirname, 'ui');
@@ -349,13 +350,17 @@ app.whenReady().then(async () => {
   registerProtocols();
   registerIpc();
   media.start();
+  // Primeira organização: as caixas do iTop, uma única vez.
+  const firstOrganization = !readSettings().itopImported;
   await desktop.startDesktop({
+    boxImport: firstOrganization ? itopGroups(readItopBoxes()) : null,
     preload: path.join(__dirname, 'preload.js'),
     onExplorerRestart: reapplyWallpaper,
     onSessionEnd: () => icons?.restore(),
     boxDirs: [app.getPath('desktop'), path.join(process.env.PUBLIC || 'C:\\Users\\Public', 'Desktop')],
     boxFile: path.join(app.getPath('userData'), 'boxes.json'),
   });
+  if (firstOrganization) writeSettings({ itopImported: true });
   startIconsGuard();
   applyStartDefault();
   if (!process.argv.includes('--hidden')) createWindow();

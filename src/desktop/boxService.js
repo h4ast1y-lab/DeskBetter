@@ -25,10 +25,12 @@ function createBoxService({ dirs, file, onChange = () => {} }) {
     else onChange(); // os itens podem ter mudado (nome, ícone) sem mudar as caixas
   }
 
-  function start() {
+  // importGroups: organização trazida de fora (iTop), aplicada uma vez, na primeira partida.
+  function start({ importGroups } = {}) {
     const list = listItems(dirs);
     items = new Map(list.map((i) => [i.id, i]));
     state = boxes.reconcile(state, list.map((i) => i.id));
+    if (importGroups) state = boxes.importBoxes(state, importGroups);
     store.save(file, state);
     stopWatch = watchItems(dirs, refresh);
   }

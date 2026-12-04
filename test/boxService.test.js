@@ -103,3 +103,18 @@ test('arquivo novo na área de trabalho aparece em Novos e avisa', async () => {
     svc.stop();
   }
 });
+
+test('na primeira partida, a organização do iTop vai para as caixas', () => {
+  const { desk, file } = setup();
+  const steam = idOf(desk, 'Steam.lnk');
+  const svc = createBoxService({ dirs: [desk], file });
+  svc.start({ importGroups: [{ name: 'Jogos', ids: [steam, 'c:/nao/existe.lnk'] }] });
+  try {
+    const jogos = svc.state().boxes.find((b) => b.name === 'Jogos');
+    assert.deepEqual(jogos.items, [steam]);
+    assert.equal(box(svc.state(), 'novos').items.includes(steam), false);
+    assert.deepEqual(store.load(file), svc.state());
+  } finally {
+    svc.stop();
+  }
+});

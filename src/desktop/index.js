@@ -89,7 +89,8 @@ function setBoxesEnabled(on) {
 // onExplorerRestart: o Explorador reiniciou (o Wallpaper Engine pode ter perdido o papel de parede).
 // onSessionEnd: o Windows está desligando ou saindo da conta.
 // boxDirs/boxFile: pastas da área de trabalho e arquivo onde as caixas ficam guardadas.
-function startDesktop({ preload, onExplorerRestart, onSessionEnd, boxDirs, boxFile }) {
+// boxImport: [{ name, ids }] para a primeira organização (vinda do iTop), ou nada.
+function startDesktop({ preload, onExplorerRestart, onSessionEnd, boxDirs, boxFile, boxImport }) {
   mode = glassMode(w32.isTransparencyEnabled());
   surface.setMode(mode);
   host = new BrowserWindow({
@@ -115,7 +116,7 @@ function startDesktop({ preload, onExplorerRestart, onSessionEnd, boxDirs, boxFi
   ready = host.loadURL(HOST_URL);
 
   boxes = createBoxService({ dirs: boxDirs, file: boxFile, onChange: () => { publishBoxes(); } });
-  boxes.start();
+  boxes.start({ importGroups: boxImport });
 
   surface.startRepinLoop(onExplorerRestart);
   setInterval(checkGlass, 30000);
