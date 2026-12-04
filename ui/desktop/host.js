@@ -37,6 +37,8 @@ async function closeCard(name) {
   for (let i = 0; i < 50 && !entry.win.closed; i++) await wait(20);
 }
 
+// Abre a janela e espera a página carregar. Se o "load" não vier (janela que falhou), segue em
+// 5 s: a fila de desenho não pode travar, senão nenhum cartão nem caixa se atualiza mais.
 function openCard(name, spec) {
   return new Promise((resolve) => {
     const r = spec.rect;
@@ -44,7 +46,9 @@ function openCard(name, spec) {
     if (!win) return resolve(null);
     const entry = { win, glass: current.glassMode, timers: [], media: [] };
     open.set(name, entry);
-    win.addEventListener('load', () => resolve(entry), { once: true });
+    const done = () => { clearTimeout(timer); resolve(entry); };
+    const timer = setTimeout(done, 5000);
+    win.addEventListener('load', done, { once: true });
   });
 }
 
@@ -65,7 +69,7 @@ function look(name, theme, acrylic) {
 function paint(name, spec, widget, extra = {}) {
   const entry = open.get(name);
   const { theme, glassMode, layout } = current;
-  if (!entry || !spec || entry.win.closed) return;
+  if (!entry || !spec || entry.win.closed || !entry.win.document?.body) return;
   entry.timers.forEach(clearInterval);
   entry.timers = [];
   entry.media = [];

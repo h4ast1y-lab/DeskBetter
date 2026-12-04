@@ -13,9 +13,12 @@ const CARDS = {
   Player: { x: 1390, y: 666, w: 360, h: 92, radius: 24, blur: true },
 };
 
-const BOX = { y: 10, width: 300, gap: 12, margin: 16, collapsedHeight: 36, radius: 18 };
+// minWidth: com muitas caixas elas ficam mais estreitas, até aqui; depois disso vão para outra linha.
+const BOX = { y: 10, width: 300, minWidth: 200, gap: 12, margin: 16, collapsedHeight: 36, radius: 18 };
 
-const lateralHeight = (links) => 44 + (links + 1) * 62;
+// A barra lateral cresce com os sites, mas para antes da barra de tarefas (o resto rola).
+const LATERAL_MAX_HEIGHT = REF.height - 52 - CARDS.Lateral.y - 18;
+const lateralHeight = (links) => Math.min(LATERAL_MAX_HEIGHT, 44 + (links + 1) * 62);
 
 function computeLayout(display) {
   const scale = Math.min(1, display.width / REF.width, display.height / REF.height);
@@ -43,11 +46,30 @@ function cardRect(name, layout, extra = {}) {
   return place(layout, c.x, c.y, extra.w ?? c.w, h);
 }
 
-// Caixas numa linha no topo, alinhadas à direita.
-function boxesRow(count, layout) {
-  const lastX = REF.width - BOX.margin - BOX.width;
+// Lugar de cada caixa na tela de referência: uma linha no topo, alinhada à direita. Se não cabem
+// todas com 300 px, ficam mais estreitas (até BOX.minWidth); se nem assim, sobram para outra linha.
+// ui/boxesView.js repete esta conta para a prévia do editor (o teste compara as duas).
+function boxSlots(count) {
+  const room = REF.width - 2 * BOX.margin + BOX.gap;
+  const fits = (w) => Math.max(1, Math.floor(room / (w + BOX.gap)));
+  const width = count <= fits(BOX.width) ? BOX.width : Math.max(BOX.minWidth, Math.floor(room / count) - BOX.gap);
+  const perRow = fits(width);
   return Array.from({ length: count }, (_, i) => {
-    const r = place(layout, lastX - (count - 1 - i) * (BOX.width + BOX.gap), BOX.y, BOX.width, BOX.collapsedHeight);
+    const row = Math.floor(i / perRow);
+    const inRow = Math.min(perRow, count - row * perRow);
+    const col = i - row * perRow;
+    return {
+      x: REF.width - BOX.margin - width - (inRow - 1 - col) * (width + BOX.gap),
+      y: BOX.y + row * (BOX.collapsedHeight + BOX.gap),
+      width,
+    };
+  });
+}
+
+// As mesmas posições, em pixels de tela.
+function boxesRow(count, layout) {
+  return boxSlots(count).map((s) => {
+    const r = place(layout, s.x, s.y, s.width, BOX.collapsedHeight);
     return { x: r.x, y: r.y, width: r.width };
   });
 }
@@ -68,28 +90,34 @@ function cardSpecs(widgets, links, layout) {
 }
 
 const ICON_PX = { pequeno: 48, medio: 64, grande: 96 };
-const BOX_PAD = 10;
+// Grade de uma caixa aberta (ui/desktop/card.css, .caixa .grade): borda de 1 px em cima,
+// 10 px de espaço em cima e embaixo, 10 px à esquerda e 6 px à direita.
+const GRID_BORDER = 1;
+const GRID_PAD_Y = 10;
+const GRID_PAD_X = 16;
 const BOX_MAX_HEIGHT = 480;
 
 // Tamanho de cada ícone numa caixa: ícone + 28 px de largura e + 40 px de altura (nome em 2 linhas).
-function boxCell(iconSize) {
+// cols: quantos cabem por linha numa caixa com essa largura.
+function boxCell(iconSize, width = BOX.width) {
   const px = ICON_PX[iconSize] || ICON_PX.medio;
   const w = px + 28;
-  return { px, w, h: px + 40, cols: Math.max(1, Math.floor((BOX.width - 2 * BOX_PAD) / w)) };
+  return { px, w, h: px + 40, cols: Math.max(1, Math.floor((width - GRID_PAD_X) / w)) };
 }
 
 // Janela de cada caixa: linha no topo, à direita. Fechada só mostra a barra do título;
 // aberta cresce com os itens até 480 px (depois rola).
 function boxSpecs(boxes, layout, iconSize) {
-  const cell = boxCell(iconSize);
-  const row = boxesRow(boxes.length, layout);
+  const slots = boxSlots(boxes.length);
   const out = {};
   boxes.forEach((b, i) => {
+    const slot = slots[i];
+    const cell = boxCell(iconSize, slot.width);
     const rows = Math.max(1, Math.ceil(b.items.length / cell.cols));
     const h = b.collapsed ? BOX.collapsedHeight
-      : Math.min(BOX_MAX_HEIGHT, BOX.collapsedHeight + 2 * BOX_PAD + rows * cell.h);
+      : Math.min(BOX_MAX_HEIGHT, BOX.collapsedHeight + GRID_BORDER + 2 * GRID_PAD_Y + rows * cell.h);
     out[`caixa:${b.id}`] = {
-      rect: { x: row[i].x, y: row[i].y, width: row[i].width, height: Math.round(h * layout.scale) },
+      rect: place(layout, slot.x, slot.y, slot.width, h),
       radius: BOX.radius * layout.scale,
       blur: true,
       clickThrough: false,
@@ -98,4 +126,4 @@ function boxSpecs(boxes, layout, iconSize) {
   return out;
 }
 
-module.exports = { REF, CARDS, BOX, computeLayout, cardRect, boxesRow, lateralHeight, cardSpecs, boxCell, boxSpecs };
+module.exports = { REF, CARDS, BOX, computeLayout, cardRect, boxSlots, boxesRow, lateralHeight, cardSpecs, boxCell, boxSpecs };

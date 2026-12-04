@@ -9,6 +9,11 @@ const slug = (s) =>
   String(s || 'tema').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'tema';
 
+// O id é o nome do arquivo sem ".json". Vem da interface: só um nome, nunca um caminho.
+const isThemeId = (id) =>
+  typeof id === 'string' && id !== '' && id.trim() === id && !/^\.+$/.test(id) && !/[\\/:*?"<>|\x00-\x1f]/.test(id);
+const fileOf = (id) => path.join(DIR, `${id}.json`);
+
 function defaults() {
   return {
     name: 'Novo tema',
@@ -44,6 +49,8 @@ function normalize(t) {
   const { Dock: _Dock, ...widgets } = { ...d.widgets, ...(t.widgets || {}) };
   return {
     ...d, ...rest,
+    name: String(t.name ?? '').trim() || (t.name === undefined ? d.name : 'Tema sem nome'),
+    links: Array.isArray(t.links) ? t.links.filter((l) => l && typeof l === 'object') : d.links,
     rainmeter,
     colors: { ...d.colors, ...(t.colors || {}) },
     fonts: { ...d.fonts, ...(t.fonts || {}) },
@@ -70,18 +77,20 @@ function list() {
 function save(theme) {
   fs.mkdirSync(DIR, { recursive: true });
   let id = theme.id;
+  if (id && !isThemeId(id)) throw new Error(`Tema inválido: ${id}`);
   if (!id) {
     id = slug(theme.name);
     let n = 2;
-    while (fs.existsSync(path.join(DIR, id + '.json'))) id = `${slug(theme.name)}-${n++}`;
+    while (fs.existsSync(fileOf(id))) id = `${slug(theme.name)}-${n++}`;
   }
   const { id: _omit, ...data } = normalize(theme);
-  fs.writeFileSync(path.join(DIR, id + '.json'), JSON.stringify(data, null, 2), 'utf8');
+  fs.writeFileSync(fileOf(id), JSON.stringify(data, null, 2), 'utf8');
   return { ...data, id };
 }
 
+// Apaga pelo id exato (o mesmo que list() devolve), também em arquivos com nome fora do padrão.
 function remove(id) {
-  fs.rmSync(path.join(DIR, slug(id) + '.json'), { force: true });
+  if (isThemeId(id)) fs.rmSync(fileOf(id), { force: true });
 }
 
-module.exports = { list, save, remove, defaults, normalize };
+module.exports = { list, save, remove, defaults, normalize, isThemeId };

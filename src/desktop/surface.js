@@ -77,9 +77,16 @@ function scheduleRestack() {
   restackTimer = setTimeout(restack, 100);
 }
 
+// Guarda a janela no fim da ordem de abertura. Um Map.set num nome que já existe mantém a posição
+// antiga: uma caixa reaberta ficaria "embaixo" na conta do restack e podia acabar sob um widget.
+function remember(map, name, win) {
+  map.delete(name);
+  map.set(name, win);
+}
+
 // Chamado no did-create-window: prende a janela e aplica cantos e cliques.
 function adopt(win, name) {
-  wins.set(name, win);
+  remember(wins, name, win);
   win.on('closed', () => { if (wins.get(name) === win) wins.delete(name); });
   keepRestored(win, scheduleRestack);
   pin(win);
@@ -101,6 +108,12 @@ function setCard(name, spec) {
 
 function forgetCard(name) {
   specs.delete(name);
+}
+
+// O desenho dos cartões caiu: as janelas antigas ficariam vazias na tela, embaixo das novas.
+function closeAll() {
+  for (const win of wins.values()) if (!win.isDestroyed()) win.destroy();
+  wins.clear();
 }
 
 const setMode = (m) => { mode = m; };
@@ -144,4 +157,7 @@ function startRepinLoop(onRestart) {
 // A janela de um cartão (para ancorar menus).
 const windowOf = (name) => { const w = wins.get(name); return w && !w.isDestroyed() ? w : undefined; };
 
-module.exports = { keepRestored, bottomOrder, windowOf, openOptions, optionsFor, adopt, setCard, forgetCard, setMode, getMode, createRepinner, startRepinLoop, repinAll };
+module.exports = {
+  keepRestored, bottomOrder, remember, windowOf, openOptions, optionsFor, adopt, setCard, forgetCard, closeAll,
+  setMode, getMode, createRepinner, startRepinLoop, repinAll,
+};

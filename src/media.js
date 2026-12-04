@@ -11,13 +11,17 @@ const listeners = new Set();
 
 function start() {
   stopped = false;
-  child = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', SCRIPT], {
+  const proc = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', SCRIPT], {
     windowsHide: true,
     stdio: ['pipe', 'pipe', 'ignore'],
   });
+  child = proc;
+  // Sem estes ouvintes, um PowerShell que não abre ou que morreu (escrever no stdin dele dá EPIPE)
+  // vira erro sem tratamento e derruba o processo principal.
+  proc.stdin.on('error', () => {});
   let buf = '';
-  child.stdout.setEncoding('utf8');
-  child.stdout.on('data', (chunk) => {
+  proc.stdout.setEncoding('utf8');
+  proc.stdout.on('data', (chunk) => {
     buf += chunk;
     let i;
     while ((i = buf.indexOf('\n')) >= 0) {
@@ -29,14 +33,18 @@ function start() {
       } catch {}
     }
   });
-  child.on('exit', () => {
+  // Caiu (ou nem abriu): tenta de novo em 3 s.
+  const gone = () => {
+    if (child !== proc) return;
     child = null;
-    if (!stopped) setTimeout(start, 3000);
-  });
+    if (!stopped) setTimeout(() => { if (!stopped && !child) start(); }, 3000);
+  };
+  proc.on('exit', gone);
+  proc.on('error', gone);
 }
 
 function command(cmd) {
-  if (child && ['toggle', 'next', 'prev'].includes(cmd)) child.stdin.write(cmd + '\n');
+  if (child && child.stdin.writable && ['toggle', 'next', 'prev'].includes(cmd)) child.stdin.write(cmd + '\n');
 }
 
 function stop() {

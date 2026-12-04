@@ -5,11 +5,13 @@ const api = window.vitral;
 const state = { status: null, themes: [], wallpapers: [], cur: null, selId: null, dirty: false, boxes: null };
 const view = window.boxesView;
 
-const fileUrl = (p) => (p ? `vfile://local/${encodeURIComponent(p)}` : '');
+// encodeURIComponent deixa ' ( ) passarem, e eles quebram um url('...') do CSS (pasta "O'Brien").
+const fileUrl = (p) => (p ? `vfile://local/${encodeURIComponent(p).replace(/['()]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}` : '');
+const bgImage = (url) => (url ? `background-image:url('${url}');` : '');
 const favicon = (site) => {
   try {
     const host = new URL(/^[a-z]+:\/\//i.test(site) ? site : 'https://' + site).hostname;
-    return `https://www.google.com/s2/favicons?domain=${host}&sz=64`;
+    return host ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64` : '';
   } catch { return ''; }
 };
 const rgba = (hex, a) => {
@@ -26,6 +28,13 @@ const PRESETS = [
 ];
 
 // ---------------- início ----------------
+// Ouvintes registrados já ao carregar a página: o menu de uma caixa pode abrir o editor e mandar o
+// pedido antes do init() terminar; ele espera aqui em vez de se perder.
+let started = null;
+const whenReady = (fn) => (...args) => started.then(() => fn(...args), () => {});
+api.onOpenTab(whenReady((r) => openTab(r)));
+api.onApplied(whenReady(({ id, steps }) => { state.status.activeTheme = id; renderList(); showLog(steps); }));
+
 async function init() {
   state.status = await api.status();
   renderChips();
@@ -42,8 +51,6 @@ async function init() {
   setInterval(renderClock, 15000);
   api.media.onChange(renderMedia);
   renderMedia(await api.media.now());
-  api.onApplied(({ id, steps }) => { state.status.activeTheme = id; renderList(); showLog(steps); });
-  api.onOpenTab(openTab);
   // Voltando para a janela, as caixas podem ter mudado na área de trabalho (sem perder um nome sendo digitado).
   window.addEventListener('focus', () => { if (!document.activeElement?.closest('#boxList')) loadBoxes(); });
   await loadBoxes();
@@ -71,10 +78,10 @@ function renderChips() {
 function renderList() {
   $('#themeList').innerHTML = state.themes.map((t) => `
     <li data-id="${esc(t.id)}" class="${t.id === state.selId ? 'sel' : ''}">
-      <div class="thumb" style="background-image:url('${fileUrl(t.wallpaper?.preview)}');--glass:${rgba(t.colors.glass, t.colors.glassAlpha / 255)}"></div>
-      <div>
+      <div class="thumb" style="${bgImage(fileUrl(t.wallpaper?.preview))}--glass:${rgba(t.colors.glass, t.colors.glassAlpha / 255)}"></div>
+      <div class="info">
         <div class="name">${esc(t.name)}</div>
-        <div class="meta"><span class="dot" style="background:${t.colors.accent}"></span>${esc(t.wallpaper?.title || 'sem papel de parede')}</div>
+        <div class="meta"><span class="dot" style="background:${esc(t.colors.accent)}"></span><span class="wp-title">${esc(t.wallpaper?.title || 'sem papel de parede')}</span></div>
         ${t.id === state.status.activeTheme ? '<div class="badge">● em uso</div>' : ''}
       </div>
     </li>`).join('');
@@ -86,6 +93,7 @@ function renderList() {
 
 function select(id) {
   const t = state.themes.find((x) => x.id === id);
+  if (!t) return;
   state.selId = id;
   state.cur = structuredClone(t);
   state.dirty = false;
@@ -112,11 +120,23 @@ function fillForm() {
   $('#cCardText').value = t.colors.cardText;
   $('#fMode').value = t.rainmeter.mode;
   $('#fIconSize').value = t.boxes?.iconSize || 'medio';
-  $('#fLayout').innerHTML = state.status.rainmeter.layouts.map((l) => `<option ${l === t.rainmeter.layout ? 'selected' : ''}>${esc(l)}</option>`).join('');
+  renderLayouts();
   $('#btnDelete').disabled = !t.id;
   renderWallpapers();
   renderToggles();
   renderLinks();
+}
+
+// O select mostrava o primeiro layout como escolhido mesmo com o tema sem layout nenhum: aplicar
+// escondia os widgets e não carregava nada. Agora "Nenhum" aparece de verdade, e um layout que
+// sumiu do Rainmeter continua visível (marcado), em vez de trocar sozinho por outro.
+function renderLayouts() {
+  const cur = state.cur.rainmeter.layout || '';
+  const layouts = state.status.rainmeter.layouts;
+  const opts = [['', 'Nenhum (só esconde os widgets)'], ...layouts.map((l) => [l, l])];
+  if (cur && !layouts.includes(cur)) opts.push([cur, `${cur} (não encontrado)`]);
+  $('#fLayout').innerHTML = opts.map(([v, label]) => `<option value="${esc(v)}">${esc(label)}</option>`).join('');
+  $('#fLayout').value = cur;
 }
 
 function changed() {
@@ -154,44 +174,69 @@ function bindForm() {
   $('#btnAddBox').addEventListener('click', createBox);
   $('#btnNew').addEventListener('click', async () => {
     if (state.dirty && !confirm('Há alterações não salvas neste tema. Descartar?')) return;
-    const base = await api.themes.defaults();
-    state.cur = { ...base, name: 'Novo tema', wallpaper: state.cur?.wallpaper || null };
-    state.selId = null;
-    state.dirty = true;
-    renderList();
-    fillForm();
-    renderPreview();
+    await newTheme();
+    showTab('geral'); // o campo do nome precisa estar à vista para ficar selecionado
     $('#fName').select();
   });
-  $('#btnSave').addEventListener('click', save);
-  $('#btnApply').addEventListener('click', async () => {
+  $('#btnSave').addEventListener('click', () => busy(save));
+  $('#btnApply').addEventListener('click', () => busy(async () => {
     await save();
-    setBusy(true);
     showLog([{ ok: true, text: 'Aplicando…' }]);
-    try { showLog(await api.themes.apply(state.selId)); } finally { setBusy(false); }
-  });
-  $('#btnDelete').addEventListener('click', async () => {
+    showLog(await api.themes.apply(state.selId));
+  }));
+  $('#btnDelete').addEventListener('click', () => busy(async () => {
     if (!state.selId || !confirm(`Excluir o tema "${state.cur.name}"?`)) return;
     await api.themes.remove(state.selId);
     state.themes = await api.themes.list();
     state.dirty = false;
     if (state.themes.length) select(state.themes[0].id);
-  });
+    else await newTheme(); // excluiu o último: o formulário não pode continuar mostrando o tema apagado
+  }));
+}
+
+// Começa um tema novo no formulário (ainda não salvo).
+async function newTheme() {
+  const base = await api.themes.defaults();
+  state.cur = { ...base, name: 'Novo tema', wallpaper: state.cur?.wallpaper || null };
+  state.selId = null;
+  state.dirty = true;
+  renderList();
+  fillForm();
+  renderPreview();
+}
+
+// Um clique por vez: um segundo clique em Salvar ou Aplicar antes do primeiro terminar
+// gravava o tema novo duas vezes ("novo-tema" e "novo-tema-2").
+let working = false;
+async function busy(fn) {
+  if (working) return;
+  working = true;
+  setBusy(true);
+  try {
+    await fn();
+  } catch (e) {
+    showLog([{ ok: false, text: e.message }]);
+  } finally {
+    working = false;
+    setBusy(false);
+  }
 }
 
 async function save() {
   const saved = await api.themes.save({ ...state.cur, id: state.selId || undefined });
   state.themes = await api.themes.list();
   state.selId = saved.id;
-  state.cur = structuredClone(state.themes.find((t) => t.id === saved.id));
+  state.cur = structuredClone(state.themes.find((t) => t.id === saved.id) || saved);
   state.dirty = false;
   renderList();
+  if ($('#fName').value !== state.cur.name) $('#fName').value = state.cur.name; // nome vazio vira "Tema sem nome"
   $('#btnDelete').disabled = false;
   showLog([{ ok: true, text: `Tema "${saved.name}" salvo` }]);
 }
 
 function setBusy(b) {
   $$('.actions .btn').forEach((x) => (x.disabled = b));
+  if (!b) $('#btnDelete').disabled = !state.selId; // tema novo, ainda não salvo, não tem o que excluir
 }
 
 function showLog(steps) {
@@ -210,7 +255,7 @@ function renderWallpapers() {
       <div class="cap"><span>Nenhum</span><span></span></div>
     </div>` + state.wallpapers.map((w) => `
     <div class="wp ${w.projectFile === sel ? 'sel' : ''}" data-file="${esc(w.projectFile)}" title="${esc(w.title)}">
-      <div class="img" style="background-image:url('${fileUrl(w.preview)}')"></div>
+      <div class="img" style="${bgImage(fileUrl(w.preview))}"></div>
       <div class="cap"><span>${esc(w.title)}</span><span>${esc(w.source)}</span></div>
     </div>`).join('');
   $$('#wpGrid .wp').forEach((el) => el.addEventListener('click', () => {
@@ -244,9 +289,12 @@ function moveBtns(i) {
   return `<span><button class="mv" data-mv="-1" data-i="${i}" title="Subir">▲</button><button class="mv" data-mv="1" data-i="${i}" title="Descer">▼</button><button class="x" data-i="${i}" title="Remover">×</button></span>`;
 }
 
-function wireList(container, arr, rerender) {
-  $$('.x', container).forEach((b) => b.addEventListener('click', () => { arr.splice(+b.dataset.i, 1); rerender(); changed(); }));
+// list(): a lista atual, lida a cada clique. Antes a lista ficava presa ao tema de antes de
+// "Salvar" (state.cur vira outro objeto): edições depois de salvar se perdiam e o × não fazia nada.
+function wireList(container, list, rerender) {
+  $$('.x', container).forEach((b) => b.addEventListener('click', () => { list().splice(+b.dataset.i, 1); rerender(); changed(); }));
   $$('.mv', container).forEach((b) => b.addEventListener('click', () => {
+    const arr = list();
     const i = +b.dataset.i;
     const j = i + +b.dataset.mv;
     if (j < 0 || j >= arr.length) return;
@@ -255,22 +303,30 @@ function wireList(container, arr, rerender) {
     changed();
   }));
   $$('input', container).forEach((inp) => inp.addEventListener('input', () => {
-    arr[+inp.dataset.i][inp.dataset.f] = inp.value;
+    const item = list()[+inp.dataset.i];
+    if (item) item[inp.dataset.f] = inp.value;
     changed();
   }));
-  $$('input', container).forEach((inp) => inp.addEventListener('change', rerender));
 }
 
 function renderLinks() {
   const box = $('#linkList');
   box.innerHTML = state.cur.links.map((l, i) => `
     <div class="item link">
-      <img src="${favicon(l.url)}" alt="">
+      <img ${favicon(l.url) ? `src="${esc(favicon(l.url))}"` : ''} alt="">
       <input type="text" data-i="${i}" data-f="name" value="${esc(l.name)}" placeholder="Nome">
       <input type="text" data-i="${i}" data-f="url" value="${esc(l.url)}" placeholder="https://…">
       ${moveBtns(i)}
     </div>`).join('');
-  wireList(box, state.cur.links, renderLinks);
+  wireList(box, () => state.cur.links, renderLinks);
+  // Endereço novo: só o ícone daquela linha muda. Redesenhar a lista inteira (como antes) tirava o
+  // foco do campo seguinte ao passar com Tab.
+  $$('input[data-f="url"]', box).forEach((inp) => inp.addEventListener('change', () => {
+    const img = inp.closest('.item').querySelector('img');
+    const src = favicon(inp.value);
+    if (src) img.src = src;
+    else img.removeAttribute('src');
+  }));
 }
 
 // ---------------- caixas ----------------
@@ -364,7 +420,7 @@ function renderPreview() {
 
   const vitral = t.rainmeter.mode === 'none';
   $$('.pv').forEach((el) => el.classList.toggle('off', !vitral || t.widgets[el.dataset.w] === false));
-  $('#pvSide').innerHTML = '<i class="search"></i>' + t.links.map((l) => `<i style="background-image:url('${favicon(l.url)}')"></i>`).join('');
+  $('#pvSide').innerHTML = '<i class="search"></i>' + t.links.map((l) => `<i style="${bgImage(favicon(l.url))}"></i>`).join('');
   renderPreviewBoxes();
   $('#pvName').textContent = t.userName;
   $('#pvInitial').textContent = (t.userName || 'V').trim().charAt(0).toUpperCase();
@@ -399,4 +455,5 @@ function renderMedia(np) {
   $('#pvArtist').textContent = playing ? np.artist : '';
 }
 
-init().catch((e) => showLog([{ ok: false, text: e.message }]));
+started = init();
+started.catch((e) => showLog([{ ok: false, text: e.message }]));

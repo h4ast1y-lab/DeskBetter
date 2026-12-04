@@ -12,7 +12,7 @@ const media = require('./src/media');
 const { applyTheme, siteIcon, galleryImages } = require('./src/apply');
 const desktop = require('./src/desktop');
 const surface = require('./src/desktop/surface');
-const { isWebUrl } = require('./src/desktop/safe');
+const { toWebUrl } = require('./src/desktop/safe');
 const { itemIcon } = require('./src/desktop/itemIcons');
 const { createIconsGuard } = require('./src/desktop/iconsGuard');
 const watchdog = require('./src/watchdog');
@@ -104,6 +104,7 @@ function createWindow() {
 
 function showWindow() {
   if (!win) return createWindow();
+  if (win.isMinimized()) win.restore(); // show() sozinho não tira a janela da barra de tarefas
   win.show();
   win.focus();
 }
@@ -180,7 +181,7 @@ function refreshTrayMenu() {
     label: t.name,
     type: 'radio',
     checked: t.id === active,
-    click: () => doApply(t.id),
+    click: () => doApply(t.id).catch((err) => console.error('[vitral] aplicar tema:', err.message)),
   }));
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Abrir o Vitral', click: showWindow },
@@ -198,7 +199,12 @@ function refreshTrayMenu() {
 async function doApply(id) {
   const theme = themes.list().find((t) => t.id === id);
   if (!theme) return [{ ok: false, text: 'Tema não encontrado' }];
-  const steps = await applyTheme(theme);
+  let steps;
+  try {
+    steps = await applyTheme(theme);
+  } catch (err) {
+    return [{ ok: false, text: `Não deu para aplicar o tema: ${err.message}` }];
+  }
   writeSettings({ activeTheme: id });
   refreshTrayMenu();
   win?.webContents.send('theme-applied', { id, steps });
@@ -248,12 +254,15 @@ function registerDesktopIpc() {
     });
     return true;
   });
+  // Endereços sem "https://" (o editor aceita "youtube.com") ganham o https:// aqui.
   ipcMain.handle('desktop:openUrl', (e, url) => {
-    if (fromHost(e) && isWebUrl(url)) shell.openExternal(url);
+    const web = toWebUrl(url);
+    if (fromHost(e) && web) shell.openExternal(web).catch(() => {});
   });
   ipcMain.handle('desktop:siteIcon', async (e, url) => {
-    if (!fromHost(e) || !isWebUrl(url)) return null;
-    const file = await siteIcon(url).catch(() => null);
+    const web = toWebUrl(url);
+    if (!fromHost(e) || !web) return null;
+    const file = await siteIcon(web).catch(() => null);
     return file ? vfileUrl(file) : null;
   });
   ipcMain.handle('desktop:gallery', (e) =>

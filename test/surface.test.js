@@ -80,3 +80,12 @@ test('para o fundo: o último aberto vai primeiro, e a ordem de abertura se mant
   assert.deepEqual(bottomOrder(names), ['caixa:novos', 'Relogio', 'Painel']);
   assert.deepEqual(names, ['Painel', 'Relogio', 'caixa:novos']);
 });
+
+const { remember } = require('../src/desktop/surface');
+test('cartão reaberto vai para o fim da ordem de abertura (caixas continuam acima dos widgets)', () => {
+  const wins = new Map([['caixa:novos', 'velha'], ['Relogio', 'r']]);
+  remember(wins, 'caixa:novos', 'nova');
+  assert.deepEqual([...wins.keys()], ['Relogio', 'caixa:novos']);
+  assert.equal(wins.get('caixa:novos'), 'nova');
+  assert.deepEqual(bottomOrder([...wins.keys()]), ['caixa:novos', 'Relogio']);
+});

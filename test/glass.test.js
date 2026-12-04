@@ -14,3 +14,7 @@ test('vidro claro ou escuro', () => {
   assert.equal(isLight('#1d0826'), false);
   assert.equal(isLight('#8b7cf6'), true);
 });
+test('cor de 3 dígitos vale como a de 6', () => {
+  assert.equal(isLight('#fff'), true);
+  assert.equal(toAbgr('#123', 0x80), toAbgr('#112233', 0x80));
+});

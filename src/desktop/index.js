@@ -71,19 +71,26 @@ async function applyDesktopTheme(t) {
   return Object.keys(cards);
 }
 
+const logError = (e) => console.error('[área de trabalho]', e?.message || e);
+
+// Redesenha o tema em uso (tela mudou de tamanho, vidro mudou).
+function redraw() {
+  if (theme) applyDesktopTheme(theme).catch(logError);
+}
+
 // "Efeitos de transparência" mudou: os cartões precisam ser recriados com o outro tipo de janela.
 function checkGlass() {
   const next = glassMode(w32.isTransparencyEnabled());
   if (next === mode) return;
   mode = next;
   surface.setMode(mode);
-  if (theme) applyDesktopTheme(theme);
+  redraw();
 }
 
 // Liga ou desliga as janelas das caixas (a organização continua guardada).
 function setBoxesEnabled(on) {
   boxesOn = !!on;
-  publishBoxes();
+  publishBoxes().catch(logError);
 }
 
 // onExplorerRestart: o Explorador reiniciou (o Wallpaper Engine pode ter perdido o papel de parede).
@@ -109,18 +116,20 @@ function startDesktop({ preload, onExplorerRestart, onSessionEnd, boxDirs, boxFi
     if (e.level === 'error' || e.level === 'warning' || e.level === 2 || e.level === 3) console.log('[área de trabalho]', e.message);
   });
   host.webContents.on('render-process-gone', () => {
-    // Se o desenho dos cartões cair, recarrega e mostra tudo de novo.
+    // Se o desenho dos cartões cair, recarrega e mostra tudo de novo. As janelas antigas caíram
+    // junto (mesmo processo): fecham, senão ficariam vazias na tela, por baixo das novas.
+    surface.closeAll();
     ready = host.loadURL(HOST_URL);
-    ready.then(publish, () => {});
+    ready.then(publish, () => {}).catch(logError);
   });
   ready = host.loadURL(HOST_URL);
 
-  boxes = createBoxService({ dirs: boxDirs, file: boxFile, onChange: () => { publishBoxes(); } });
+  boxes = createBoxService({ dirs: boxDirs, file: boxFile, onChange: () => { publishBoxes().catch(logError); } });
   boxes.start({ importGroups: boxImport });
 
   surface.startRepinLoop(onExplorerRestart);
   setInterval(checkGlass, 30000);
-  screen.on('display-metrics-changed', () => { if (theme) applyDesktopTheme(theme); });
+  screen.on('display-metrics-changed', redraw);
   return ready;
 }
 

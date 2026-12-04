@@ -29,9 +29,13 @@ button {
 .content { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 
 /* ---------- barra lateral de sites ---------- */
-.lateral { display: flex; flex-direction: column; align-items: center; padding-top: 21px; gap: 12px; }
+.lateral {
+  display: flex; flex-direction: column; align-items: center; padding: 21px 0; gap: 12px;
+  /* Com sites demais a barra para antes da barra de tarefas (layout.js) e rola, sem barra visível. */
+  overflow-y: auto; overflow-x: hidden; scrollbar-width: none;
+}
 .lateral button {
-  width: 50px; height: 50px; border-radius: 50%;
+  flex: none; width: 50px; height: 50px; border-radius: 50%;
   display: grid; place-items: center;
   transition: transform .15s ease, background-color .15s ease;
 }
@@ -87,7 +91,11 @@ button {
   width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: var(--accent-text);
   display: grid; place-items: center; font-size: 16px; font-weight: 800;
 }
-.saudacao .ola { margin-top: 14px; font-size: 27px; font-weight: 700; white-space: nowrap; }
+.saudacao .ola {
+  margin-top: 14px; font-size: 27px; font-weight: 700; white-space: nowrap;
+  /* Nome comprido: termina em "…" em vez de ser cortado pela borda esquerda do cartão. */
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+}
 
 /* ---------- galeria ---------- */
 .galeria { padding: 10px; display: grid; grid-template-columns: repeat(2, 172px); grid-auto-rows: 172px; gap: 16px; }

@@ -45,7 +45,7 @@ test('boxSpecs: fechada, aberta e limite de 480', () => {
   const s = boxSpecs(boxes, L, 'medio');
   assert.deepEqual(Object.keys(s), ['caixa:novos', 'caixa:jogos', 'caixa:muitos']);
   assert.deepEqual(s['caixa:novos'].rect, { x: 980, y: 10, width: 300, height: 36 });
-  assert.equal(s['caixa:jogos'].rect.height, 36 + 10 + 2 * 104 + 10);
+  assert.equal(s['caixa:jogos'].rect.height, 36 + 1 + 10 + 2 * 104 + 10);
   assert.equal(s['caixa:muitos'].rect.height, 480);
   assert.equal(s['caixa:muitos'].rect.x, 1604);
   assert.equal(s['caixa:jogos'].blur, true);
@@ -54,6 +54,52 @@ test('boxSpecs: fechada, aberta e limite de 480', () => {
 });
 test('boxSpecs: caixa aberta vazia tem uma linha; escala 0.8', () => {
   const s = boxSpecs([{ id: 'novos', collapsed: false, items: [] }], { origin: { x: 0, y: 0 }, scale: 0.8 }, 'medio');
-  assert.equal(s['caixa:novos'].rect.height, Math.round((36 + 10 + 104 + 10) * 0.8));
+  assert.equal(s['caixa:novos'].rect.height, Math.round((36 + 1 + 10 + 104 + 10) * 0.8));
   assert.equal(s['caixa:novos'].radius, 18 * 0.8);
+});
+
+const { boxSlots, BOX } = require('../src/desktop/layout');
+const L1 = { origin: { x: 0, y: 0 }, scale: 1 };
+test('muitas caixas: todas ficam dentro da tela, sem se encostar', () => {
+  for (let n = 1; n <= 24; n++) {
+    const slots = boxSlots(n);
+    assert.equal(slots.length, n);
+    for (const s of slots) {
+      assert.ok(s.x >= BOX.margin, `${n} caixas: x=${s.x} sai pela esquerda`);
+      assert.ok(s.x + s.width <= REF.width - BOX.margin, `${n} caixas: sai pela direita`);
+    }
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        const a = slots[i];
+        const b = slots[j];
+        const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y !== b.y;
+        assert.ok(apart, `${n} caixas: ${i} e ${j} se sobrepõem`);
+      }
+    }
+  }
+});
+test('até 6 caixas mantêm a largura de 300; 8 ficam mais estreitas numa linha só', () => {
+  assert.ok(boxSlots(6).every((s) => s.width === 300 && s.y === BOX.y));
+  const eight = boxSlots(8);
+  assert.ok(eight.every((s) => s.y === BOX.y && s.width < 300 && s.width >= BOX.minWidth));
+  assert.equal(eight.at(-1).x + eight.at(-1).width, REF.width - BOX.margin);
+});
+test('caixas demais passam para uma segunda linha, acima dos widgets', () => {
+  const slots = boxSlots(12);
+  assert.ok(slots.some((s) => s.y > BOX.y));
+  assert.ok(slots.every((s) => s.y + BOX.collapsedHeight < CARDS.Painel.y));
+});
+test('caixa aberta: a altura conta a borda da grade (sem barra de rolagem por 1 px)', () => {
+  const s = boxSpecs([{ id: 'a', collapsed: false, items: ['1', '2', '3', '4'] }], L1, 'medio');
+  // barra 36 + borda 1 + espaço 10 + 2 linhas de 104 + espaço 10
+  assert.equal(s['caixa:a'].rect.height, 36 + 1 + 10 + 2 * 104 + 10);
+});
+test('caixa estreita calcula as colunas pela largura dela', () => {
+  assert.equal(boxCell('medio', 200).cols, 2);
+  assert.equal(boxCell('medio', 160).cols, 1);
+});
+test('barra lateral com muitos sites não passa do fim da tela', () => {
+  const r = cardRect('Lateral', L1, { links: 30 });
+  assert.ok(r.y + r.height <= REF.height - 52, `termina em ${r.y + r.height}`);
+  assert.equal(cardRect('Lateral', L1, { links: 5 }).height, 44 + 6 * 62);
 });

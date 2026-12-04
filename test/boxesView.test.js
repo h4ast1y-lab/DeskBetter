@@ -44,3 +44,11 @@ test('prévia: caixas fechadas no topo, à direita, nas mesmas posições da ár
 test('tamanhos de ícone do tema: Pequeno, Médio e Grande', () => {
   assert.deepEqual(ICON_SIZES, [['pequeno', 'Pequeno'], ['medio', 'Médio'], ['grande', 'Grande']]);
 });
+
+const { boxSlots } = require('../src/desktop/layout');
+test('prévia: com muitas caixas, as mesmas posições e larguras da área de trabalho', () => {
+  for (let n = 1; n <= 20; n++) {
+    const s = { boxes: Array.from({ length: n }, (_, i) => ({ id: `b${i}`, name: `B${i}`, items: [] })) };
+    assert.deepEqual(previewBoxes(s).map((b) => ({ x: b.x, y: b.y, width: b.width })), boxSlots(n), `${n} caixas`);
+  }
+});
