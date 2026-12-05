@@ -237,7 +237,8 @@ function refreshTrayMenu() {
   }));
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Abrir o Vitral', click: showWindow },
-    { label: 'Abrir o navegador', click: () => browser?.open() },
+    { label: 'Abrir o navegador (LibreWolf)', click: () => browser?.open() },
+    { label: 'Personalizar o navegador…', click: () => browser?.openSettings() },
     { type: 'separator' },
     { label: 'Aplicar tema', enabled: false },
     ...items,
@@ -251,7 +252,7 @@ function refreshTrayMenu() {
   ]));
 }
 
-// ---------- navegador do Vitral ----------
+// ---------- navegador do Vitral (LibreWolf com perfil do Vitral, src/browser) ----------
 const activeThemeOrDefault = () => themes.list().find((t) => t.id === readSettings().activeTheme) || themes.defaults();
 const linksInBrowser = () => readSettings().linksInBrowser !== false;
 function exportBrowserTheme() {
@@ -288,6 +289,7 @@ function registerIpc() {
   ipcMain.handle('themes:save', (_e, t) => { const saved = themes.save(t); refreshTrayMenu(); browser?.applyTheme(); return saved; });
   const fromEditor = (e) => !!win && !win.isDestroyed() && e.sender === win.webContents;
   ipcMain.handle('browser:open', (e) => { if (fromEditor(e)) browser?.open(); });
+  ipcMain.handle('browser:settings', (e) => { if (fromEditor(e)) browser?.openSettings(); });
   ipcMain.handle('browser:exportTheme', (e) => (fromEditor(e) ? exportBrowserTheme() : null));
   ipcMain.handle('themes:remove', (_e, id) => { themes.remove(id); refreshTrayMenu(); return true; });
   ipcMain.handle('themes:apply', (_e, id) => doApply(id));

@@ -49,4 +49,4 @@ function chromeTheme(theme) {
 const folderName = (theme) =>
   `Vitral - ${String(theme?.name || 'tema').replace(/[\\/:*?"<>|\x00-\x1f]/g, '').trim() || 'tema'}`;
 
-module.exports = { chromeTheme, folderName, rgb };
+module.exports = { chromeTheme, folderName, rgb, mix };

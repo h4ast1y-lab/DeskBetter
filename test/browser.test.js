@@ -1,53 +1,18 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const P = require('../src/browser/privacy');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const PF = require('../src/browser/profile');
+const LW = require('../src/browser/librewolf');
 const { chromeTheme, folderName } = require('../src/browser/chromeTheme');
 
-test('rastreadores: domínio e subdomínios', () => {
-  assert.ok(P.isTracker('doubleclick.net'));
-  assert.ok(P.isTracker('stats.g.doubleclick.net'));
-  assert.ok(P.isTracker('www.google-analytics.com'));
-  assert.ok(!P.isTracker('google.com'));
-  assert.ok(!P.isTracker('notdoubleclick.net'));
-  assert.ok(!P.isTracker(''));
-});
-
-test('terceiros: mesmo site com subdomínios e domínios .com.br', () => {
-  assert.strictEqual(P.siteOf('www.globo.com.br'), 'globo.com.br');
-  assert.strictEqual(P.siteOf('a.b.example.co.uk'), 'example.co.uk');
-  assert.strictEqual(P.siteOf('m.youtube.com'), 'youtube.com');
-  assert.ok(!P.isThirdParty('https://static.youtube.com/x.js', 'https://www.youtube.com/'));
-  assert.ok(P.isThirdParty('https://www.google-analytics.com/a.js', 'https://g1.globo.com/'));
-  assert.ok(!P.isThirdParty('https://x.com/a', ''));
-});
-
-test('barra: endereço, busca e esquemas perigosos', () => {
-  assert.strictEqual(P.toNavigation('youtube.com'), 'https://youtube.com/');
-  assert.strictEqual(P.toNavigation('http://exemplo.com/a'), 'http://exemplo.com/a');
-  assert.strictEqual(P.toNavigation('localhost:3000'), 'https://localhost:3000/');
-  assert.match(P.toNavigation('santo do dia'), /^https:\/\/duckduckgo\.com\/\?q=santo%20do%20dia$/);
-  assert.match(P.toNavigation('file:///C:/Windows'), /^https:\/\/duckduckgo\.com/);
-  assert.match(P.toNavigation('javascript:alert(1)'), /^https:\/\/duckduckgo\.com/);
-  assert.match(P.toNavigation('missa', 'brave'), /^https:\/\/search\.brave\.com/);
-  assert.strictEqual(P.toNavigation('  '), null);
-});
-
-test('navegação limpa: https e sem parâmetros de rastreamento', () => {
-  assert.strictEqual(P.cleanNavigation('http://exemplo.com/a'), 'https://exemplo.com/a');
-  assert.strictEqual(P.cleanNavigation('http://localhost:8080/'), null);
-  assert.strictEqual(P.cleanNavigation('http://192.168.0.1/'), null);
-  assert.strictEqual(P.cleanNavigation('http://exemplo.com/', new Set(['exemplo.com'])), null);
-  assert.strictEqual(P.cleanNavigation('https://a.com/p?utm_source=x&id=3&fbclid=y'), 'https://a.com/p?id=3');
-  assert.strictEqual(P.cleanNavigation('https://a.com/p?id=3'), null);
-});
-
-test('user agent sem Electron nem vitral', () => {
-  const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) vitral/0.1.0 Chrome/140.0.0.0 Electron/45.6.1 Safari/537.36';
-  assert.strictEqual(P.cleanUserAgent(ua), 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36');
-});
+const NOITE = { name: 'Noite/estrelada', colors: { accent: '#b75ff2', glass: '#1d0826', glassAlpha: 130, text: '#f4ecff', card: '#0d0d14', cardText: '#e8e8f4' }, fonts: { text: 'Segoe UI Variable Display' } };
+const CLARO = { name: 'Claro', colors: { accent: '#2f6fed', glass: '#ffffff', glassAlpha: 220, text: '#1e1e2a', card: '#f5f5f7', cardText: '#1c1c22' } };
+const prefsOf = (js) => Object.fromEntries([...js.matchAll(/user_pref\(("[^"]+"), (.+)\);/g)].map(([, k, v]) => [JSON.parse(k), JSON.parse(v)]));
 
 test('tema do Chrome a partir do tema do Vitral', () => {
-  const m = chromeTheme({ name: 'Noite/estrelada', colors: { accent: '#b75ff2', glass: '#1d0826', glassAlpha: 130, card: '#0d0d14', cardText: '#e8e8f4' } });
+  const m = chromeTheme(NOITE);
   assert.strictEqual(m.manifest_version, 3);
   assert.deepStrictEqual(m.theme.colors.toolbar, [13, 13, 20]);
   assert.deepStrictEqual(m.theme.colors.ntp_link, [183, 95, 242]);
@@ -56,19 +21,107 @@ test('tema do Chrome a partir do tema do Vitral', () => {
   assert.ok(chromeTheme({}).theme.colors.frame.length === 3);
 });
 
-test('lista ampliada: leitura e busca por domínio acima', () => {
-  const set = P.parseDomainList('# comentário\nads.exemplo.com\n*.metrics.site.com.br\n\ninvalido\nBAD DOMAIN.com\n');
-  assert.deepStrictEqual([...set].sort(), ['ads.exemplo.com', 'metrics.site.com.br']);
-  assert.ok(P.inList(set, 'x.ads.exemplo.com'));
-  assert.ok(!P.inList(set, 'exemplo.com'));
-  assert.ok(P.isTrackerIn(set, 'a.metrics.site.com.br'));
-  assert.ok(P.isTrackerIn(null, 'doubleclick.net'));
+test('user.js: privacidade e aparência viram preferências do LibreWolf', () => {
+  const p = prefsOf(PF.userJs({ theme: NOITE, look: { compact: true, marks: false }, privacy: { fingerprint: false, clearOnClose: false, strictDns: true } }));
+  assert.strictEqual(p['toolkit.legacyUserProfileCustomizations.stylesheets'], true);
+  assert.strictEqual(p['privacy.resistFingerprinting'], false);
+  assert.strictEqual(p['privacy.clearOnShutdown_v2.cookiesAndStorage'], false);
+  assert.strictEqual(p['network.trr.mode'], 3);
+  assert.strictEqual(p['browser.uidensity'], 1);
+  assert.strictEqual(p['browser.newtabpage.activity-stream.feeds.topsites'], false);
+  assert.strictEqual(p['browser.theme.toolbar-theme'], 0); // tema escuro
+  assert.ok(!('browser.newtabpage.pinned' in p));
+  const d = prefsOf(PF.userJs({ theme: CLARO }));
+  assert.strictEqual(d['privacy.resistFingerprinting'], true); // padrão do LibreWolf
+  assert.strictEqual(d['network.trr.mode'], 2);
+  assert.strictEqual(d['browser.theme.toolbar-theme'], 1); // tema claro
 });
 
-test('referer entre sites vira só a origem; user agent com versão reduzida', () => {
-  assert.strictEqual(P.trimReferrer('https://banco.com.br/conta/123?x=1', 'https://cdn.outro.com/a.js'), 'https://banco.com.br/');
-  assert.strictEqual(P.trimReferrer('https://www.g1.com/n/1', 'https://img.g1.com/f.jpg'), 'https://www.g1.com/n/1');
-  assert.strictEqual(P.trimReferrer('lixo', 'https://a.com/'), null);
-  assert.match(P.cleanUserAgent('Mozilla/5.0 (Windows NT 10.0) Chrome/156.0.8078.129 Electron/45.6.1 Safari/537.36'), /Chrome\/156\.0\.0\.0 Safari/);
-  assert.ok(P.HIGH_ENTROPY_HINTS.has('sec-ch-ua-full-version-list'));
+test('user.js: favoritos antigos viram atalhos só na primeira abertura', () => {
+  const marks = [{ title: 'Vaticano', url: 'https://www.vatican.va/' }, { title: 'x', url: 'javascript:alert(1)' }, { title: 'dup', url: 'https://www.vatican.va/' }];
+  const first = prefsOf(PF.userJs({ theme: NOITE, marks, firstRun: true }));
+  assert.deepStrictEqual(JSON.parse(first['browser.newtabpage.pinned']), [{ url: 'https://www.vatican.va/', label: 'Vaticano' }]);
+  assert.ok(!('browser.newtabpage.pinned' in prefsOf(PF.userJs({ theme: NOITE, marks, firstRun: false }))));
+});
+
+test('user.js: textos estranhos não quebram o arquivo', () => {
+  const js = PF.userJs({ theme: NOITE, marks: [{ title: 'a"); evil("', url: 'https://a.com/?q=")' }], firstRun: true });
+  for (const line of js.split('\n').filter((l) => l.startsWith('user_pref'))) assert.match(line, /^user_pref\("[^"]+", .+\);$/);
+  const p = prefsOf(js);
+  assert.strictEqual(JSON.parse(p['browser.newtabpage.pinned'])[0].label, 'a"); evil("');
+});
+
+test('userChrome.css: cores do tema, abas pílula e texto legível', () => {
+  const css = PF.userChrome({ theme: NOITE, look: { tabs: 'pilula' } });
+  assert.match(css, /--vitral-accent: #b75ff2/);
+  assert.match(css, /--toolbar-bgcolor: var\(--vitral-card\)/);
+  assert.match(css, /border-radius: 999px/);
+  assert.strictEqual(css.split('{').length, css.split('}').length);
+  const pal = PF.palette({ colors: { card: '#f5f5f7', cardText: '#f0f0f0', glass: '#ffffff', glassAlpha: 255, text: '#ffffff' } });
+  assert.deepStrictEqual(pal.cardText, [20, 20, 26]); // texto claro em cartão claro vira escuro
+  assert.deepStrictEqual(pal.frameText, [20, 20, 26]);
+});
+
+test('userContent.css: nova aba com frase, fundo e sem quebrar o CSS', () => {
+  const css = PF.userContent({ theme: NOITE, look: { greeting: 'Paz e bem "}*/ body{display:none} <x>', bg: 'foto', blur: 6, dim: 40 }, background: 'vitral-fundo.jpg?v=1' });
+  assert.match(css, /@-moz-document url\("about:newtab"\)/);
+  assert.match(css, /url\("vitral-fundo\.jpg\?v=1"\)/);
+  assert.match(css, /blur\(6px\)/);
+  assert.match(css, /rgba\(0, 0, 0, 0\.40\)/);
+  assert.match(css, /content: "Paz e bem \\"}\*\/ body\{display:none\} \\3c x>"/);
+  assert.ok(!PF.userContent({ theme: NOITE, look: { greeting: '  ' } }).includes('.search-wrapper::before'));
+  // Chaves equilibradas fora das strings.
+  const bare = css.replace(/"(?:[^"\\]|\\.)*"/g, '""');
+  assert.strictEqual(bare.split('{').length, bare.split('}').length);
+});
+
+test('opções inválidas voltam ao padrão', () => {
+  assert.deepStrictEqual(PF.cleanLook({ bg: 'x', dim: 'a', blur: 99, tabs: 'z', greeting: 5 }), { ...PF.LOOK, blur: 30 });
+  assert.deepStrictEqual(PF.cleanPrivacy(null), PF.PRIVACY);
+  assert.deepStrictEqual(PF.cleanPrivacy({ fingerprint: false, sleepMin: 5 }), { ...PF.PRIVACY, fingerprint: false });
+});
+
+test('versões do LibreWolf: comparação e endereço do portátil', () => {
+  assert.ok(LW.newer('161.0.1-1', '146.0.1-1'));
+  assert.ok(LW.newer('161.0.1-2', '161.0.1-1'));
+  assert.ok(LW.newer('161.0.2-1', '161.0.1-9'));
+  assert.ok(!LW.newer('161.0.1-1', '161.0.1-1'));
+  assert.ok(LW.isTag('161.0.1-1') && LW.isTag('162.0-1') && !LW.isTag('../x') && !LW.isTag('161'));
+  assert.strictEqual(LW.portableUrl('161.0.1-1', 'x86_64'), 'https://dl.librewolf.net/librewolf/161.0.1-1/librewolf-161.0.1-1-windows-x86_64-portable.zip');
+});
+
+test('versão mais nova: pela API ou pela página de versões', async () => {
+  const resp = (body, ok = true) => ({ ok, status: ok ? 200 : 500, json: async () => JSON.parse(body), text: async () => body });
+  assert.strictEqual(await LW.latestTag(async () => resp('{"tag_name":"161.0.1-1"}')), '161.0.1-1');
+  const page = '<a href="/librewolf/bsys6/releases/tag/160.0-2">x</a><a href="/librewolf/bsys6/releases/tag/161.0.1-1">y</a>';
+  assert.strictEqual(await LW.latestTag(async (u) => (u.includes('/api/') ? resp('', false) : resp(page))), '161.0.1-1');
+  await assert.rejects(LW.latestTag(async () => resp('nada')));
+});
+
+test('pasta do portátil: acha o executável e limpa versões velhas', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lw-'));
+  const exeDir = path.join(root, 'tmp', 'librewolf-161.0.1-1', 'LibreWolf');
+  fs.mkdirSync(exeDir, { recursive: true });
+  fs.mkdirSync(path.join(root, 'tmp', 'librewolf-161.0.1-1', 'Profiles', 'Default'), { recursive: true });
+  fs.writeFileSync(path.join(exeDir, LW.EXE), '');
+  fs.writeFileSync(path.join(exeDir, 'application.ini'), '[App]\nVendor=LibreWolf\nVersion=161.0.1\n');
+  const exe = LW.findExe(path.join(root, 'tmp'));
+  assert.strictEqual(exe, path.join(exeDir, LW.EXE));
+  assert.strictEqual(LW.versionOf(exe), '161.0.1');
+  for (const d of ['146.0.1-1', '161.0.1-1', 'perfil', 'outra']) fs.mkdirSync(path.join(root, d));
+  LW.cleanOld(root, [path.join(root, '161.0.1-1')]);
+  assert.deepStrictEqual(fs.readdirSync(root).sort(), ['161.0.1-1', 'outra', 'perfil', 'tmp']);
+  LW.writeState(root, { tag: '161.0.1-1' });
+  assert.strictEqual(LW.readState(root).tag, '161.0.1-1');
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('perfil livre ou em uso', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lwp-'));
+  assert.strictEqual(LW.profileInUse(dir), false);
+  if (process.platform !== 'win32') {
+    fs.symlinkSync(`127.0.0.1:+${process.pid}`, path.join(dir, 'lock'));
+    assert.strictEqual(LW.profileInUse(dir), true);
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
 });

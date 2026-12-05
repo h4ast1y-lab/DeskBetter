@@ -3,84 +3,87 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'">
-  <title>Navegador Vitral</title>
+  <title>Navegador do Vitral</title>
   <link rel="stylesheet" href="navegador.css">
 </head>
 <body>
-  <header class="tabs-row">
-    <span class="logo" aria-hidden="true"></span>
-    <ul class="tabs" id="tabs"></ul>
-    <button class="icon new-tab" id="newTab" title="Nova aba (Ctrl+T)"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button>
-  </header>
-
-  <nav class="bar">
-    <button class="icon" id="back" title="Voltar (Alt+←)"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
-    <button class="icon" id="forward" title="Avançar (Alt+→)"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button>
-    <button class="icon" id="reload" title="Recarregar (F5)"><svg viewBox="0 0 16 16" class="r"><path d="M13 8a5 5 0 1 1-1.5-3.5M13 2.5v3h-3"/></svg><svg viewBox="0 0 16 16" class="x"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
-    <form class="address" id="addrForm" autocomplete="off">
-      <button type="button" class="shield" id="shield" title="Proteção contra rastreadores">
-        <svg viewBox="0 0 16 16"><path d="M8 1.5 3 3.5v4c0 3.2 2.1 5.6 5 7 2.9-1.4 5-3.8 5-7v-4z"/></svg>
-        <b id="blocked"></b>
-      </button>
-      <input id="addr" spellcheck="false" placeholder="Buscar ou digitar endereço">
-      <button type="button" class="icon star" id="star" title="Favoritar (Ctrl+D)"><svg viewBox="0 0 16 16"><path d="m8 1.8 1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z"/></svg></button>
-    </form>
-    <button class="icon" id="menu" title="Menu"><svg viewBox="0 0 16 16"><circle cx="8" cy="3.5" r="1.1"/><circle cx="8" cy="8" r="1.1"/><circle cx="8" cy="12.5" r="1.1"/></svg></button>
-  </nav>
-
-  <main class="start" id="start">
-    <div class="bg" id="bg"></div>
-    <section class="hero">
-      <h1 id="greet">Navegar com calma</h1>
-      <form id="bigForm" autocomplete="off"><input id="big" spellcheck="false" placeholder="Buscar"></form>
-      <p class="note" id="note"></p>
-    </section>
-    <section class="marks" id="marks"></section>
-    <button class="custom-btn" id="customBtn" title="Personalizar o navegador"><svg viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h10"/><circle cx="6" cy="4" r="1.4"/><circle cx="10" cy="8" r="1.4"/><circle cx="5" cy="12" r="1.4"/></svg>Personalizar</button>
-
-    <aside class="drawer" id="drawer" hidden>
-      <header><b>Personalizar</b><button class="icon" id="drawerClose" title="Fechar"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></header>
-
-      <h3>Fundo da nova aba</h3>
-      <div class="seg" id="bgSeg">
-        <button data-bg="none">Nenhum</button>
-        <button data-bg="tema">Papel de parede</button>
-        <button data-bg="foto">Minha foto</button>
-      </div>
-      <button class="btn ghost small" id="pickPhoto">Escolher foto…</button>
-      <label class="row">Escurecer <input type="range" id="dim" min="0" max="85"></label>
-      <label class="row">Desfocar <input type="range" id="blur" min="0" max="30"></label>
-
-      <h3>Aparência</h3>
-      <label class="row">Frase <input type="text" id="greeting" maxlength="60" spellcheck="false"></label>
-      <label class="check"><input type="checkbox" id="marksOn"> Mostrar favoritos na nova aba</label>
-      <label class="check"><input type="checkbox" id="compact"> Barra compacta</label>
-      <div class="seg" id="tabsSeg">
-        <button data-tabs="vitral">Abas vitral</button>
-        <button data-tabs="pilula">Abas pílula</button>
-      </div>
-
-      <h3>Privacidade</h3>
-      <label class="check"><input type="checkbox" id="fingerprint"> Proteção contra impressão digital</label>
-      <label class="check"><input type="checkbox" id="bigList"> Lista ampliada de rastreadores (~90 mil)</label>
-      <label class="check"><input type="checkbox" id="clearOnClose"> Apagar cookies e logins ao fechar</label>
-      <label class="check"><input type="checkbox" id="strictDns"> DNS cifrado sempre (pode falhar em redes de empresa)</label>
-
-      <h3>Leveza</h3>
-      <label class="row">Abas paradas dormem depois de
-        <select id="sleepMin"><option value="5">5 min</option><option value="10">10 min</option><option value="30">30 min</option><option value="0">Nunca</option></select>
-      </label>
-    </aside>
-  </main>
-
-  <main class="error" id="error" hidden>
-    <h1>Não deu para abrir a página</h1>
-    <p id="errText"></p>
-    <div class="actions">
-      <button class="btn" id="retry">Tentar de novo</button>
-      <button class="btn ghost" id="insecure" hidden>Abrir sem conexão segura</button>
+  <!-- Prévia: como o LibreWolf fica com o tema do Vitral. -->
+  <section class="preview" aria-label="Prévia do navegador">
+    <div class="window">
+      <header class="tabs-row">
+        <span class="tab on"><span class="fav"></span><span class="name">Nova aba</span><span class="x">×</span></span>
+        <span class="tab"><span class="fav"></span><span class="name">Vaticano</span><span class="x">×</span></span>
+        <span class="plus">+</span>
+        <span class="winbtns"><i></i><i></i><i></i></span>
+      </header>
+      <nav class="bar">
+        <span class="ico">‹</span><span class="ico">›</span><span class="ico">↻</span>
+        <span class="address">Pesquisar ou abrir endereço</span>
+        <span class="ico">⋯</span>
+      </nav>
+      <main class="start">
+        <div class="bg" id="bg"></div>
+        <h1 id="greet">Navegar com calma</h1>
+        <div class="search">Pesquisar na internet</div>
+        <div class="marks" id="marks"><span><i></i>Vaticano</span><span><i></i>Liturgia</span><span><i></i>YouTube</span><span class="add"><i>+</i>Adicionar</span></div>
+      </main>
     </div>
-  </main>
+    <p class="caption" id="caption">Prévia com as cores do tema ativo.</p>
+  </section>
+
+  <aside class="panel">
+    <header class="head">
+      <span class="logo" aria-hidden="true"></span>
+      <div><b>Navegador do Vitral</b><small>LibreWolf com as cores e a privacidade do Vitral</small></div>
+    </header>
+
+    <!-- LibreWolf: baixar, versão, abrir -->
+    <div class="card" id="lwCard">
+      <p class="status" id="status">Procurando o LibreWolf…</p>
+      <div class="progress" id="progress" hidden><i id="bar"></i></div>
+      <p class="error" id="error" hidden></p>
+      <div class="actions">
+        <button class="btn" id="open">Abrir o navegador</button>
+        <button class="btn" id="install" hidden>Baixar o LibreWolf</button>
+        <button class="btn ghost" id="update" hidden>Procurar atualização</button>
+      </div>
+      <details class="more">
+        <summary>Outras opções</summary>
+        <button class="link" id="pickExe">Usar um LibreWolf que já tenho (escolher librewolf.exe)…</button>
+        <button class="link" id="automatic" hidden>Voltar a achar o LibreWolf sozinho</button>
+        <button class="link" id="downloadPage">Abrir a página de download do LibreWolf</button>
+      </details>
+    </div>
+    <p class="pending" id="pending" hidden>O LibreWolf está aberto: as mudanças aparecem quando você fechar e abrir ele de novo.</p>
+
+    <h3>Fundo da nova aba</h3>
+    <div class="seg" id="bgSeg">
+      <button data-bg="none">Cores do tema</button>
+      <button data-bg="tema">Papel de parede</button>
+      <button data-bg="foto">Minha foto</button>
+    </div>
+    <button class="btn ghost small" id="pickPhoto">Escolher foto…</button>
+    <label class="row">Escurecer <input type="range" id="dim" min="0" max="85"></label>
+    <label class="row">Desfocar <input type="range" id="blur" min="0" max="30"></label>
+
+    <h3>Aparência</h3>
+    <label class="row">Frase da nova aba <input type="text" id="greeting" maxlength="60" spellcheck="false"></label>
+    <label class="check"><input type="checkbox" id="marksOn"> Mostrar atalhos na nova aba</label>
+    <label class="check"><input type="checkbox" id="compact"> Barra compacta</label>
+    <div class="seg" id="tabsSeg">
+      <button data-tabs="vitral">Abas vitral</button>
+      <button data-tabs="pilula">Abas pílula</button>
+    </div>
+
+    <h3>Privacidade</h3>
+    <p class="hint">O LibreWolf já vem com uBlock Origin, bloqueio de rastreadores e HTTPS sempre.</p>
+    <label class="check"><input type="checkbox" id="fingerprint"> <span>Proteção máxima contra impressão digital <small>Sites ficam no tema claro e veem o horário UTC (3 horas à frente).</small></span></label>
+    <label class="check"><input type="checkbox" id="clearOnClose"> <span>Apagar cookies e logins ao fechar</span></label>
+    <label class="check"><input type="checkbox" id="strictDns"> <span>DNS cifrado sempre <small>Pode falhar em redes de empresa ou de hotel.</small></span></label>
+
+    <h3>Outros navegadores</h3>
+    <button class="btn ghost small" id="exportTheme">Exportar tema para Brave/Helium…</button>
+  </aside>
 
   <script src="navegador.js"></script>
 </body>
