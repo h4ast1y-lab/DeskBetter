@@ -33,6 +33,12 @@ Clique com o botão direito no ícone da bandeja para:
 - **Iniciar com o Windows**: liga ou desliga o atalho de início;
 - **Sair**.
 
+## Papel de parede
+
+- A aba **Papel de parede** mostra tudo o que está no Wallpaper Engine: os seus projetos, os do Workshop, os que vêm com ele e também os **vídeos e imagens do seu computador** que você abriu nele (**Abrir papel de parede** → **Abrir do arquivo**). Esses aparecem primeiro, marcados como **vídeo** ou **imagem**; passe o mouse para ver o caminho do arquivo.
+- O Vitral lê essa lista no `config.json` do Wallpaper Engine (`localfiles`). Um arquivo que você acabou de pôr lá aparece quando você volta para a janela do Vitral; um que foi apagado do computador some da lista.
+- A prévia de um vídeo é o mesmo quadro que o Explorador mostra na miniatura. Imagens grandes também ganham uma prévia menor, para o editor não ficar lento.
+
 ## Caixas
 
 - As caixas **só organizam**: nunca movem, renomeiam ou apagam arquivos sozinhas. "Mover para a Lixeira" sempre pergunta antes.
@@ -107,6 +113,7 @@ Com "Efeitos de transparência" desligado nas Configurações do Windows (ou no 
 | Tarefas, lembretes e notas | `%APPDATA%\vitral\agenda.json` |
 | Foto do perfil | `%APPDATA%\vitral\perfil\` (o nome fica em `settings.json`) |
 | Ícones de sites baixados | `%APPDATA%\vitral\icon-cache\` |
+| Prévias dos vídeos e imagens do computador | `%APPDATA%\vitral\icon-cache\wallpapers\` (um JPG por arquivo; pode apagar, elas são refeitas) |
 | Ícones dos itens das caixas | `%APPDATA%\vitral\icon-cache\items\` (um PNG por item; pode apagar, eles são refeitos) |
 | Aviso de "ícones escondidos" | `%APPDATA%\vitral\icones-escondidos.flag` (o vigia usa para devolver os ícones) |
 | Atalho de início | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\Vitral.lnk` |
@@ -123,7 +130,7 @@ Com "Efeitos de transparência" desligado nas Configurações do Windows (ou no 
 - `src/agenda.js`: tarefas, lembretes e notas (repetições, avisos); `src/profile.js`: nome e foto do perfil
 - `ui/desktop/agenda.mjs` e `agenda.css`: a agenda grande e a animação de abrir e fechar
 - `src/native/win32.js`: chamadas ao Windows (koffi); `src/native/shellImage.js`: ícones e miniaturas como o Explorador mostra
-- `src/apply.js`, `src/themes.js`, `src/wallpaperEngine.js`, `src/rainmeter.js`: temas e integrações
+- `src/apply.js`, `src/themes.js`, `src/wallpaperEngine.js`, `src/rainmeter.js`: temas e integrações; `src/wallpaperPreview.js`: prévias dos vídeos e imagens do computador
 - `src/media.ps1` e `src/media.js`: leem o que está tocando pelos controles de mídia do Windows
 - `ui/`: o editor; `ui/desktop/`: a janela anfitriã e os widgets
 - `tools/`: scripts de conferência (janelas, ordem, captura da área de trabalho)

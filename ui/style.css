@@ -222,6 +222,7 @@ select option { background: #1f1e2a; }
 .wp:hover { transform: translateY(-2px); }
 .wp.sel { border-color: var(--accent); }
 .wp .img { aspect-ratio: 16 / 10; background: #2a2838 center/cover no-repeat; }
+.wp .img.empty { display: grid; place-items: center; color: var(--muted); font-size: 12px; }
 .wp .cap { padding: 7px 9px; font-size: 12px; display: flex; justify-content: space-between; gap: 6px; }
 .wp .cap span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wp .cap span:last-child { color: var(--muted); flex: none; }

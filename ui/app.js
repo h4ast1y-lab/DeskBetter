@@ -62,6 +62,8 @@ async function init() {
   renderMedia(await api.media.now());
   // Voltando para a janela, as caixas podem ter mudado na área de trabalho (sem perder um nome sendo digitado).
   window.addEventListener('focus', () => { if (!document.activeElement?.closest('#boxList')) loadBoxes(); });
+  // Um vídeo ou imagem que você acabou de pôr no Wallpaper Engine aparece ao voltar para a janela.
+  window.addEventListener('focus', reloadWallpapers);
   await loadBoxes();
 }
 
@@ -255,19 +257,31 @@ function showLog(steps) {
 }
 
 // ---------------- abas ----------------
+// De onde vem: vídeo ou imagem do computador (aberto no Wallpaper Engine pelo "Abrir do arquivo"),
+// ou uma pasta do Wallpaper Engine (meus, workshop, padrão).
+const wpSource = (w) => (w.source === 'local' ? ({ video: 'vídeo', image: 'imagem' }[w.type] || 'computador') : w.source);
+
+async function reloadWallpapers() {
+  const sig = (list) => JSON.stringify(list.map((w) => [w.projectFile, w.title, w.preview]));
+  const wp = await api.wallpapers();
+  if (sig(wp.items) === sig(state.wallpapers)) return;
+  state.wallpapers = wp.items;
+  if (state.cur) renderWallpapers();
+}
+
 function renderWallpapers() {
   const sel = state.cur.wallpaper?.projectFile;
-  $('#weHint').textContent = state.status.wallpaperEngine
-    ? `${state.wallpapers.length} papéis de parede encontrados no Wallpaper Engine.`
-    : 'O Wallpaper Engine não foi encontrado.';
+  const local = state.wallpapers.filter((w) => w.source === 'local').length;
+  $('#weHint').textContent = !state.status.wallpaperEngine ? 'O Wallpaper Engine não foi encontrado.'
+    : `${state.wallpapers.length} papéis de parede encontrados no Wallpaper Engine${local ? `, ${local} do seu computador` : ''}.`;
   $('#wpGrid').innerHTML = `
     <div class="wp ${sel ? '' : 'sel'}" data-file="">
       <div class="img" style="display:grid;place-items:center;color:var(--muted)">manter o atual</div>
       <div class="cap"><span>Nenhum</span><span></span></div>
     </div>` + state.wallpapers.map((w) => `
-    <div class="wp ${w.projectFile === sel ? 'sel' : ''}" data-file="${esc(w.projectFile)}" title="${esc(w.title)}">
-      <div class="img" style="${bgImage(fileUrl(w.preview))}"></div>
-      <div class="cap"><span>${esc(w.title)}</span><span>${esc(w.source)}</span></div>
+    <div class="wp ${w.projectFile === sel ? 'sel' : ''}" data-file="${esc(w.projectFile)}" title="${esc(w.source === 'local' ? w.projectFile : w.title)}">
+      <div class="img${w.preview ? '' : ' empty'}" style="${bgImage(fileUrl(w.preview))}">${w.preview ? '' : 'sem prévia'}</div>
+      <div class="cap"><span>${esc(w.title)}</span><span>${esc(wpSource(w))}</span></div>
     </div>`).join('');
   $$('#wpGrid .wp').forEach((el) => el.addEventListener('click', () => {
     const w = state.wallpapers.find((x) => x.projectFile === el.dataset.file);

@@ -9,6 +9,7 @@ const themes = require('./src/themes');
 const profileLib = require('./src/profile');
 const { createAgenda } = require('./src/agenda');
 const we = require('./src/wallpaperEngine');
+const { fillPreviews } = require('./src/wallpaperPreview');
 const rm = require('./src/rainmeter');
 const media = require('./src/media');
 const { applyTheme, siteIcon, galleryImages } = require('./src/apply');
@@ -250,7 +251,7 @@ function registerIpc() {
   ipcMain.handle('themes:save', (_e, t) => { const saved = themes.save(t); refreshTrayMenu(); return saved; });
   ipcMain.handle('themes:remove', (_e, id) => { themes.remove(id); refreshTrayMenu(); return true; });
   ipcMain.handle('themes:apply', (_e, id) => doApply(id));
-  ipcMain.handle('wallpapers:list', () => we.listWallpapers());
+  ipcMain.handle('wallpapers:list', () => fillPreviews(we.listWallpapers()));
   ipcMain.handle('media:now', () => media.now());
   ipcMain.handle('media:command', (_e, cmd) => media.command(cmd));
   ipcMain.handle('pick:folder', async () => {
