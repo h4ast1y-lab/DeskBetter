@@ -6,7 +6,7 @@ Personaliza a área de trabalho do Windows 11 com temas completos. Um tema junta
 - **widgets de vidro** desenhados pelo próprio Vitral (relógio, calendário, saudação, galeria, player de música e barra de sites), com desfoque de verdade;
 - **cores** e **tamanho dos ícones das caixas**.
 
-As **caixas** de vidro, no alto da tela, organizam os ícones da área de trabalho (substituem o iTop Easy Desktop). A **barra de tarefas** vira uma dock de vidro pelo Windhawk (veja abaixo).
+As **caixas** de vidro, no alto da tela, organizam os ícones da área de trabalho (substituem o iTop Easy Desktop). O calendário abre uma **agenda** com tarefas, lembretes e notas, e a saudação mostra o **seu nome e a sua foto**. A **barra de tarefas** vira uma dock de vidro pelo Windhawk (veja abaixo).
 
 ## Abrir
 
@@ -27,7 +27,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build.ps1
 
 Clique com o botão direito no ícone da bandeja para:
 
-- **Abrir o Vitral**: o editor de temas (abas Geral, Papel de parede, Cores, Widgets, Atalhos e Caixas);
+- **Abrir o Vitral**: o editor de temas (abas Geral, Papel de parede, Cores, Widgets, Atalhos, Caixas e Perfil);
 - **Aplicar tema**;
 - **Mostrar ícones do Windows**: desliga as caixas e mostra os ícones normais (a organização continua guardada);
 - **Iniciar com o Windows**: liga ou desliga o atalho de início;
@@ -40,6 +40,21 @@ Clique com o botão direito no ícone da bandeja para:
 - Botão direito num ícone: Abrir, Mostrar no Explorador, Mover para a Lixeira…, Tirar da caixa. No título da caixa: Renomear…, Nova caixa…, Apagar caixa… (os itens voltam para Novos).
 - Na primeira vez, o Vitral copiou a organização do iTop (Programas, Pastas e Coisas).
 - Se o Vitral fechar ou travar, os ícones normais do Windows voltam em até 3 segundos (um processo à parte, o "vigia", cuida disso).
+
+## Perfil (nome e foto)
+
+- Na aba **Perfil** do editor (ou clicando no seu nome na saudação da área de trabalho) você escolhe o nome e a foto.
+- A foto é recortada ali mesmo: arraste para enquadrar e use a rodinha do mouse para aproximar. Sem foto, aparece a inicial do nome.
+- Vale para todos os temas e muda na hora, sem precisar aplicar o tema.
+
+## Agenda
+
+- Clique no calendário para abrir a agenda: o painel de vidro cresce, o calendário ocupa o espaço e o resto da tela escurece.
+- Navegue com as setas, o botão **Hoje**, a rodinha do mouse ou o teclado (setas, PageUp/PageDown, Shift para pular ano, Home). Clique no mês ou no ano para ver o ano inteiro.
+- Em cada dia: **tarefas** (com caixinha de feito), **lembretes** (com horário) e **notas**, que podem repetir toda semana, todo mês ou todo ano. O dia também pode ganhar uma cor.
+- Lembretes viram um aviso do Windows na hora marcada; clicar nele abre o dia. Se o Vitral estava fechado, o aviso ainda aparece até 6 horas depois, marcado como atrasado.
+- Os dias com algo marcado ganham um pontinho no calendário pequeno.
+- Para fechar: **X**, clique fora, Esc ou clique em outra janela.
 
 ## Barra de tarefas (Windhawk)
 
@@ -77,6 +92,8 @@ Com "Efeitos de transparência" desligado nas Configurações do Windows (ou no 
 | Temas | `themes/*.json` (um arquivo por tema) |
 | Configurações do app | `%APPDATA%\vitral\settings.json` |
 | Caixas e posição de cada ícone | `%APPDATA%\vitral\boxes.json` |
+| Tarefas, lembretes e notas | `%APPDATA%\vitral\agenda.json` |
+| Foto do perfil | `%APPDATA%\vitral\perfil\` (o nome fica em `settings.json`) |
 | Ícones de sites baixados | `%APPDATA%\vitral\icon-cache\` |
 | Aviso de "ícones escondidos" | `%APPDATA%\vitral\icones-escondidos.flag` (o vigia usa para devolver os ícones) |
 | Atalho de início | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\Vitral.lnk` |
@@ -89,6 +106,8 @@ Com "Efeitos de transparência" desligado nas Configurações do Windows (ou no 
 - `src/desktop/`: cartões de vidro (`surface`, `layout`, `glass`), caixas (`boxes`, `boxStore`, `boxService`, `items`, `itemIcons`), importação do iTop (`itopImport`) e proteção dos ícones (`iconsGuard`)
 - `src/watchdog.js`: o vigia que devolve os ícones se o Vitral cair
 - `src/startup.js`: o atalho de início com o Windows
+- `src/agenda.js`: tarefas, lembretes e notas (repetições, avisos); `src/profile.js`: nome e foto do perfil
+- `ui/desktop/agenda.mjs` e `agenda.css`: a agenda grande e a animação de abrir e fechar
 - `src/native/win32.js`: chamadas ao Windows (koffi)
 - `src/apply.js`, `src/themes.js`, `src/wallpaperEngine.js`, `src/rainmeter.js`: temas e integrações
 - `src/media.ps1` e `src/media.js`: leem o que está tocando pelos controles de mídia do Windows
