@@ -187,6 +187,7 @@ function bindForm() {
   });
   $('#btnAddLink').addEventListener('click', () => { state.cur.links.push({ name: 'Novo site', url: 'https://' }); renderLinks(); changed(); });
   $('#btnAddBox').addEventListener('click', createBox);
+  $('#btnBrowser').addEventListener('click', () => api.browser.open());
   $('#btnNew').addEventListener('click', async () => {
     if (state.dirty && !confirm('Há alterações não salvas neste tema. Descartar?')) return;
     await newTheme();

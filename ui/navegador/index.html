@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'">
+  <title>Navegador Vitral</title>
+  <link rel="stylesheet" href="navegador.css">
+</head>
+<body>
+  <header class="tabs-row">
+    <span class="logo" aria-hidden="true"></span>
+    <ul class="tabs" id="tabs"></ul>
+    <button class="icon new-tab" id="newTab" title="Nova aba (Ctrl+T)"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button>
+  </header>
+
+  <nav class="bar">
+    <button class="icon" id="back" title="Voltar (Alt+←)"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
+    <button class="icon" id="forward" title="Avançar (Alt+→)"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button>
+    <button class="icon" id="reload" title="Recarregar (F5)"><svg viewBox="0 0 16 16" class="r"><path d="M13 8a5 5 0 1 1-1.5-3.5M13 2.5v3h-3"/></svg><svg viewBox="0 0 16 16" class="x"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+    <form class="address" id="addrForm" autocomplete="off">
+      <button type="button" class="shield" id="shield" title="Proteção contra rastreadores">
+        <svg viewBox="0 0 16 16"><path d="M8 1.5 3 3.5v4c0 3.2 2.1 5.6 5 7 2.9-1.4 5-3.8 5-7v-4z"/></svg>
+        <b id="blocked"></b>
+      </button>
+      <input id="addr" spellcheck="false" placeholder="Buscar ou digitar endereço">
+      <button type="button" class="icon star" id="star" title="Favoritar (Ctrl+D)"><svg viewBox="0 0 16 16"><path d="m8 1.8 1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z"/></svg></button>
+    </form>
+    <button class="icon" id="menu" title="Menu"><svg viewBox="0 0 16 16"><circle cx="8" cy="3.5" r="1.1"/><circle cx="8" cy="8" r="1.1"/><circle cx="8" cy="12.5" r="1.1"/></svg></button>
+  </nav>
+
+  <main class="start" id="start">
+    <section class="hero">
+      <h1 id="greet">Navegar com calma</h1>
+      <form id="bigForm" autocomplete="off"><input id="big" spellcheck="false" placeholder="Buscar"></form>
+      <p class="note" id="note"></p>
+    </section>
+    <section class="marks" id="marks"></section>
+  </main>
+
+  <main class="error" id="error" hidden>
+    <h1>Não deu para abrir a página</h1>
+    <p id="errText"></p>
+    <div class="actions">
+      <button class="btn" id="retry">Tentar de novo</button>
+      <button class="btn ghost" id="insecure" hidden>Abrir sem conexão segura</button>
+    </div>
+  </main>
+
+  <script src="navegador.js"></script>
+</body>
+</html>

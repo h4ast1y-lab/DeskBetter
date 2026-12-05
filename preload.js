@@ -64,6 +64,10 @@ if (location.protocol === 'vitral:') {
       get: () => ipcRenderer.invoke('boxes:get'),
       update: (op) => ipcRenderer.invoke('boxes:update', op),
     },
+    browser: {
+      open: () => ipcRenderer.invoke('browser:open'),
+      exportTheme: () => ipcRenderer.invoke('browser:exportTheme'),
+    },
     onOpenTab: (fn) => ipcRenderer.on('open-tab', (_e, r) => fn(r)),
     onApplied: (fn) => ipcRenderer.on('theme-applied', (_e, r) => fn(r)),
   });

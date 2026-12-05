@@ -23,6 +23,7 @@ const watchdog = require('./src/watchdog');
 const { readItopBoxes, itopGroups } = require('./src/desktop/itopImport');
 const { createStartup } = require('./src/startup');
 const w32 = require('./src/native/win32');
+const { createBrowser } = require('./src/browser');
 
 const UI_DIR = path.join(__dirname, 'ui');
 const APP_ICON = path.join(__dirname, 'installer', 'vitral.ico');
@@ -39,6 +40,7 @@ let win = null;
 let tray = null;
 let quitting = false;
 let icons = null; // guarda dos ícones do Windows
+let browser = null; // navegador do Vitral (src/browser)
 
 // Uma segunda cópia só chama a primeira e sai, sem tocar na área de trabalho nem nos ícones.
 const isPrimary = app.requestSingleInstanceLock();
@@ -235,15 +237,26 @@ function refreshTrayMenu() {
   }));
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Abrir o Vitral', click: showWindow },
+    { label: 'Abrir o navegador', click: () => browser?.open() },
     { type: 'separator' },
     { label: 'Aplicar tema', enabled: false },
     ...items,
     { type: 'separator' },
     { label: 'Mostrar ícones do Windows', type: 'checkbox', checked: !!s.showWindowsIcons, click: (item) => setWindowsIcons(item.checked) },
     { label: 'Iniciar com o Windows', type: 'checkbox', checked: startsWithWindows(), click: (item) => setStartWithWindows(item.checked) },
+    { label: 'Abrir links no navegador do Vitral', type: 'checkbox', checked: linksInBrowser(), click: (item) => { writeSettings({ linksInBrowser: item.checked }); refreshTrayMenu(); } },
+    { label: 'Exportar tema para Brave/Helium…', click: () => exportBrowserTheme() },
     { type: 'separator' },
     { label: 'Sair', click: () => { quitting = true; app.quit(); } },
   ]));
+}
+
+// ---------- navegador do Vitral ----------
+const activeThemeOrDefault = () => themes.list().find((t) => t.id === readSettings().activeTheme) || themes.defaults();
+const linksInBrowser = () => readSettings().linksInBrowser !== false;
+function exportBrowserTheme() {
+  return browser?.exportChromeTheme(win && win.isVisible() ? win : null)
+    .catch((err) => dialog.showErrorBox('Vitral', `Não deu para exportar o tema: ${err.message}`));
 }
 
 async function doApply(id) {
@@ -257,6 +270,7 @@ async function doApply(id) {
   }
   writeSettings({ activeTheme: id });
   refreshTrayMenu();
+  browser?.applyTheme();
   win?.webContents.send('theme-applied', { id, steps });
   return steps;
 }
@@ -271,7 +285,10 @@ function registerIpc() {
   }));
   ipcMain.handle('themes:list', () => themes.list());
   ipcMain.handle('themes:defaults', () => themes.defaults());
-  ipcMain.handle('themes:save', (_e, t) => { const saved = themes.save(t); refreshTrayMenu(); return saved; });
+  ipcMain.handle('themes:save', (_e, t) => { const saved = themes.save(t); refreshTrayMenu(); browser?.applyTheme(); return saved; });
+  const fromEditor = (e) => !!win && !win.isDestroyed() && e.sender === win.webContents;
+  ipcMain.handle('browser:open', (e) => { if (fromEditor(e)) browser?.open(); });
+  ipcMain.handle('browser:exportTheme', (e) => (fromEditor(e) ? exportBrowserTheme() : null));
   ipcMain.handle('themes:remove', (_e, id) => { themes.remove(id); refreshTrayMenu(); return true; });
   ipcMain.handle('themes:apply', (_e, id) => doApply(id));
   ipcMain.handle('wallpapers:list', () => fillPreviews(we.listWallpapers()));
@@ -343,7 +360,9 @@ function registerDesktopIpc() {
   // Endereços sem "https://" (o editor aceita "youtube.com") ganham o https:// aqui.
   ipcMain.handle('desktop:openUrl', (e, url) => {
     const web = toWebUrl(url);
-    if (fromHost(e) && web) shell.openExternal(web).catch(() => {});
+    if (!fromHost(e) || !web) return;
+    if (linksInBrowser() && browser) browser.open(web);
+    else shell.openExternal(web).catch(() => {});
   });
   ipcMain.handle('desktop:siteIcon', async (e, url) => {
     const web = toWebUrl(url);
@@ -507,6 +526,7 @@ app.whenReady().then(async () => {
   if (!isPrimary) return;
   registerProtocols();
   registerIpc();
+  browser = createBrowser({ uiDir: UI_DIR, preload: path.join(__dirname, 'src', 'browser', 'preload.js'), icon: APP_ICON, getTheme: activeThemeOrDefault });
   media.start();
   // Primeira organização: as caixas do iTop, uma única vez.
   const firstOrganization = !readSettings().itopImported;
