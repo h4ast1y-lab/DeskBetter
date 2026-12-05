@@ -136,3 +136,22 @@ test('arquivo: grava, lê de volta e ignora o que estiver estragado', () => {
   fs.writeFileSync(file, '{ quebrado');
   assert.deepEqual(ag.load(file), ag.emptyState());
 });
+
+test('arquivo estragado não apaga a agenda', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agenda-'));
+  const file = path.join(dir, 'agenda.json');
+  const a = ag.createAgenda({ file });
+  assert.equal(a.update({ type: 'add', kind: 'tarefa', date: '2026-12-27', text: 'dia 27' }).ok, true);
+  assert.equal(a.update({ type: 'add', kind: 'tarefa', date: '2026-12-28', text: 'dia 28' }).ok, true);
+  assert.ok(fs.existsSync(`${file}.bak`), 'cópia de segurança criada');
+
+  fs.writeFileSync(file, ''); // PC desligou no meio da gravação
+  const b = ag.createAgenda({ file });
+  const dias = Object.keys(b.range('2026-12-01', '2026-12-31'));
+  assert.ok(dias.includes('2026-12-27'), 'recuperou pela cópia');
+  assert.ok(fs.readdirSync(dir).some((f) => f.includes('.estragado-')), 'guardou o arquivo estragado');
+
+  b.update({ type: 'add', kind: 'nota', date: '2026-12-30', text: 'nova' });
+  const c = ag.load(file);
+  assert.ok(c.items.some((it) => it.text === 'dia 27'), 'gravar de novo não perde o dia 27');
+});
