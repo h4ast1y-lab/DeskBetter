@@ -1,4 +1,5 @@
-// Pílula com o nome e a inicial, e a saudação conforme a hora.
+// Pílula com o nome e a foto (ou a inicial) do perfil, e a saudação conforme a hora.
+// Um clique na pílula abre o editor na aba Perfil.
 import { greeting } from '../lib/time.mjs';
 
 export function render(root, theme, ctx) {
@@ -9,10 +10,22 @@ export function render(root, theme, ctx) {
     if (text !== undefined) e.textContent = text;
     return e;
   };
-  const nome = (theme.userName || 'Você').trim() || 'Você';
+  const nome = (ctx.profile?.name || 'Você').trim() || 'Você';
   root.classList.add('saudacao');
   const pilula = el('pilula');
-  pilula.append(el('nome', nome), el('inicial', nome.charAt(0).toUpperCase()));
+  pilula.title = 'Mudar nome e foto';
+  const avatar = el('inicial', nome.charAt(0).toUpperCase());
+  if (ctx.profile?.photo) {
+    const img = doc.createElement('img');
+    img.className = 'foto';
+    img.alt = '';
+    img.src = ctx.profile.photo;
+    // Foto que não abre (apagada fora do Vitral): fica a inicial.
+    img.addEventListener('error', () => img.remove());
+    avatar.append(img);
+  }
+  pilula.append(el('nome', nome), avatar);
+  pilula.addEventListener('click', () => ctx.api.openProfile?.());
   const ola = el('ola');
   root.append(pilula, ola);
   ctx.every(60000, () => { ola.textContent = `${greeting(new Date().getHours())}, ${nome}!`; });

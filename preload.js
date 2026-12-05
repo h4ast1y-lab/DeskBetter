@@ -24,6 +24,13 @@ if (location.protocol === 'vitral:') {
       openItem: (id) => ipcRenderer.invoke('boxes:open', id),
       itemMenu: (id) => ipcRenderer.invoke('boxes:itemMenu', id),
       boxMenu: (id) => ipcRenderer.invoke('boxes:boxMenu', id),
+      onProfile: (fn) => ipcRenderer.on('desktop:profile', (_e, p) => fn(p)),
+      openProfile: () => ipcRenderer.invoke('desktop:openProfile'),
+      agendaSpec: () => ipcRenderer.invoke('agenda:spec'),
+      agendaRange: (from, to) => ipcRenderer.invoke('agenda:range', from, to),
+      agendaUpdate: (op) => ipcRenderer.invoke('agenda:update', op),
+      onAgendaChanged: (fn) => ipcRenderer.on('agenda:changed', () => fn()),
+      onAgendaOpen: (fn) => ipcRenderer.on('agenda:open', (_e, day) => fn(day)),
     },
     media,
   });
@@ -41,6 +48,13 @@ if (location.protocol === 'vitral:') {
     wallpapers: () => ipcRenderer.invoke('wallpapers:list'),
     media,
     pickFolder: () => ipcRenderer.invoke('pick:folder'),
+    profile: {
+      get: () => ipcRenderer.invoke('profile:get'),
+      setName: (name) => ipcRenderer.invoke('profile:setName', name),
+      pickPhoto: () => ipcRenderer.invoke('profile:pickPhoto'),
+      savePhoto: (dataUrl) => ipcRenderer.invoke('profile:savePhoto', dataUrl),
+      removePhoto: () => ipcRenderer.invoke('profile:removePhoto'),
+    },
     boxes: {
       get: () => ipcRenderer.invoke('boxes:get'),
       update: (op) => ipcRenderer.invoke('boxes:update', op),

@@ -126,4 +126,33 @@ function boxSpecs(boxes, layout, iconSize) {
   return out;
 }
 
-module.exports = { REF, CARDS, BOX, computeLayout, cardRect, boxSlots, boxesRow, lateralHeight, cardSpecs, boxCell, boxSpecs };
+// Calendário grande (agenda): o painel de vidro cresce e o calendário ocupa quase todo ele. Sobra
+// uma margem da tela em volta, escurecida, para o foco ficar no calendário. Fica acima da barra de
+// tarefas (52 px) numa tela de 1920x1080.
+const AGENDA = {
+  panel: { x: 96, y: 58, w: 1728, h: 908, radius: 46 },
+  card: { x: 124, y: 86, w: 1672, h: 852, radius: 32 },
+};
+
+const refRect = (c) => ({ x: c.x, y: c.y, width: c.w, height: c.h, radius: c.radius });
+
+// A agenda abre numa janela transparente do tamanho da área útil da tela (sem a barra de tarefas).
+// Dentro dela, um "palco" de 1920x1080 na mesma posição e escala dos cartões: as posições de
+// origem (painel e calendário pequenos) e de destino ficam em pixels da tela de referência.
+// shown: os cartões que estão na tela (sem painel ou sem calendário, a animação parte do meio).
+function agendaSpec(layout, workArea, shown = {}) {
+  return {
+    rect: { x: workArea.x, y: workArea.y, width: workArea.width, height: workArea.height },
+    stage: { x: layout.origin.x - workArea.x, y: layout.origin.y - workArea.y, scale: layout.scale },
+    from: {
+      panel: shown.Painel ? refRect(CARDS.Painel) : null,
+      card: shown.Calendario ? refRect(CARDS.Calendario) : null,
+    },
+    to: { panel: refRect(AGENDA.panel), card: refRect(AGENDA.card) },
+  };
+}
+
+module.exports = {
+  REF, CARDS, BOX, AGENDA, computeLayout, cardRect, boxSlots, boxesRow, lateralHeight, cardSpecs, boxCell, boxSpecs,
+  agendaSpec,
+};

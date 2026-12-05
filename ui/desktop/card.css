@@ -75,7 +75,29 @@ button {
 .calendario .barra {
   position: absolute; left: 120px; top: 336px; width: 60px; height: 5px; border-radius: 3px;
   background: var(--card-text-line);
+  transition: left .25s cubic-bezier(.16, 1, .3, 1), width .25s cubic-bezier(.16, 1, .3, 1), background-color .2s;
 }
+/* O cartão abre a agenda grande: o cursor, o ícone e a barrinha avisam. */
+.calendario { cursor: pointer; }
+.calendario:hover .barra { left: 105px; width: 90px; background: var(--accent); }
+.calendario .abrir {
+  position: absolute; right: 18px; top: 20px; width: 26px; height: 26px; display: grid; place-items: center;
+  border-radius: 50%; color: var(--card-text-soft); opacity: 0; transform: scale(.7);
+  transition: opacity .2s ease, transform .25s cubic-bezier(.16, 1, .3, 1);
+}
+.calendario .abrir svg { width: 15px; height: 15px; }
+.calendario:hover .abrir { opacity: 1; transform: scale(1); }
+/* Dia com tarefas, lembretes ou notas. */
+.calendario .grade span.tem { position: relative; }
+.calendario .grade span.tem::after {
+  content: ''; position: absolute; left: 50%; bottom: 0; width: 5px; height: 5px; margin-left: -2.5px;
+  border-radius: 50%; background: var(--ponto, var(--accent));
+}
+.calendario .grade span.hoje.tem::after { bottom: -6px; }
+/* Enquanto a agenda está aberta, cópias exatas do painel e do calendário ficam por cima, na janela
+   da agenda, e são elas que crescem: os originais somem. Na hora, sem transição, para a troca não
+   aparecer. (O acrílico do calendário continua, mas fica coberto pela cópia.) */
+body.agenda-aberta .card { opacity: 0; }
 
 /* ---------- saudação ---------- */
 .saudacao { padding: 14px 16px 0 0; display: flex; flex-direction: column; align-items: flex-end; }
@@ -87,10 +109,16 @@ button {
   font-size: 17px; font-weight: 700; color: #1e1e2a;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 120px;
 }
+.saudacao .pilula {
+  cursor: pointer; transition: transform .25s cubic-bezier(.16, 1, .3, 1), box-shadow .25s ease;
+}
+.saudacao .pilula:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(0, 0, 0, .14); }
 .saudacao .inicial {
+  position: relative; overflow: hidden;
   width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: var(--accent-text);
   display: grid; place-items: center; font-size: 16px; font-weight: 800;
 }
+.saudacao .inicial .foto { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .saudacao .ola {
   margin-top: 14px; font-size: 27px; font-weight: 700; white-space: nowrap;
   /* Nome comprido: termina em "…" em vez de ser cortado pela borda esquerda do cartão. */

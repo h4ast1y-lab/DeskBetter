@@ -45,7 +45,8 @@ body { background: var(--bg); overflow: hidden; font-size: 13.5px; }
 .layout { display: grid; grid-template-columns: 250px 1fr; height: calc(100% - 44px); }
 
 /* ---------- lista de temas ---------- */
-.sidebar { border-right: 1px solid var(--line); padding: 16px 12px; overflow-y: auto; }
+.sidebar { border-right: 1px solid var(--line); padding: 16px 12px 12px; display: flex; flex-direction: column; min-height: 0; }
+.sidebar .theme-list { flex: 1; min-height: 0; overflow-y: auto; align-content: start; }
 .sidebar-head { display: flex; align-items: center; justify-content: space-between; padding: 0 6px 10px; }
 .sidebar h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); margin: 0; }
 .theme-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
@@ -118,7 +119,9 @@ body { background: var(--bg); overflow: hidden; font-size: 13.5px; }
 .pv-hi u {
   text-decoration: none; width: calc(var(--s) * 36px); height: calc(var(--s) * 36px); border-radius: 50%; background: var(--pv-accent);
   color: #fff; font-weight: 800; font-size: calc(var(--s) * 16px); display: grid; place-items: center;
+  position: relative; overflow: hidden;
 }
+.pv-hi u img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .pv-hi b { display: block; margin-top: calc(var(--s) * 16px); font-size: calc(var(--s) * 27px); }
 .pv-gal {
   left: calc(var(--s) * 1390px); top: calc(var(--s) * 280px); width: calc(var(--s) * 360px); height: calc(var(--s) * 360px);
@@ -231,3 +234,49 @@ select option { background: #1f1e2a; }
 .log { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 2px; max-height: 54px; overflow-y: auto; overflow-wrap: anywhere; }
 .log .ok { color: var(--ok); }
 .log .err { color: var(--danger); }
+
+/* ---------- perfil ---------- */
+.hide { display: none !important; }
+.avatar {
+  position: relative; overflow: hidden; flex: none; width: 36px; height: 36px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--accent); color: #fff; font-weight: 800; font-size: 15px;
+}
+.avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.profile-chip {
+  flex: none; margin-top: 10px; display: flex; align-items: center; gap: 10px; padding: 8px; text-align: left;
+  border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text);
+  font: inherit; cursor: pointer; transition: background .15s;
+}
+.profile-chip:hover { background: var(--surface-2); }
+.pc-info { display: grid; min-width: 0; }
+.pc-info b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc-info small { font-size: 11.5px; color: var(--muted); }
+
+.perfil { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 28px; align-items: start; }
+.avatar-edit { display: grid; justify-items: center; gap: 14px; }
+.avatar-frame {
+  position: relative; overflow: hidden; width: 168px; height: 168px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--accent); touch-action: none;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .35), 0 0 0 4px var(--surface-2);
+  transition: box-shadow .2s;
+}
+.avatar-frame span { font-size: 64px; font-weight: 800; color: #fff; }
+.avatar-frame img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; max-width: none; user-select: none; }
+.avatar-frame.cropping { cursor: grab; box-shadow: 0 12px 30px rgba(0, 0, 0, .35), 0 0 0 4px var(--accent); }
+.avatar-frame.cropping:active { cursor: grabbing; }
+.avatar-frame.cropping img { object-fit: fill; }
+.crop-tools { display: grid; justify-items: center; gap: 8px; width: 100%; }
+.crop-tools input[type=range] { width: 100%; accent-color: var(--accent); }
+.crop-tools .hint { margin: 0; text-align: center; font-size: 12px; }
+.perfil-fields { display: grid; gap: 12px; max-width: 460px; }
+.perfil-fields .hint { margin: 0; }
+.pill-preview {
+  display: grid; justify-items: end; gap: 10px; padding: 18px 20px; border-radius: 14px;
+  background: linear-gradient(135deg, #3b3a5a, #1d2b3a); border: 1px solid var(--line);
+}
+.pp-pill {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 190px; height: 46px;
+  padding: 0 5px 0 20px; border-radius: 23px; background: rgba(255, 255, 255, .9);
+}
+.pp-pill em { font-style: normal; font-weight: 700; font-size: 16px; color: #1e1e2a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pill-preview b { font-size: 22px; color: #fff; }

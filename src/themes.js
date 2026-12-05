@@ -17,7 +17,6 @@ const fileOf = (id) => path.join(DIR, `${id}.json`);
 function defaults() {
   return {
     name: 'Novo tema',
-    userName: 'Você',
     clock24: true,
     wallpaper: null, // { projectFile, title, preview }
     monitor: '',

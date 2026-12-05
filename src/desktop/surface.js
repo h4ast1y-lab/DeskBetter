@@ -3,8 +3,9 @@
 // recorte arredondado nos sem desfoque, e todas "pertencendo" ao Progman.
 // Não exige `electron` nem o módulo nativo no topo, para os testes rodarem em Node puro.
 
-const specs = new Map(); // nome -> { rect, radius, blur, clickThrough }
-const wins = new Map(); // nome -> BrowserWindow
+const specs = new Map(); // nome -> { rect, radius, blur, clickThrough, overlay }
+const wins = new Map(); // nome -> BrowserWindow (cartões presos à área de trabalho)
+const overlays = new Map(); // nome -> BrowserWindow (agenda aberta, por cima de tudo)
 let mode = 'acrylic';
 
 const native = () => require('../native/win32');
@@ -21,6 +22,8 @@ function openOptions(spec, glass = mode) {
     minimizable: false, maximizable: false, fullscreenable: false, focusable: false,
     hasShadow: false, backgroundColor: '#00000000',
   };
+  // A agenda aberta recebe o teclado (para escrever tarefas e notas) e fica por cima das janelas.
+  if (spec.overlay) return { ...base, transparent: true, focusable: true };
   return usesAcrylic(spec, glass)
     ? { ...base, transparent: false, backgroundMaterial: 'acrylic' }
     : { ...base, transparent: true };
@@ -84,8 +87,17 @@ function remember(map, name, win) {
   map.set(name, win);
 }
 
+// A agenda não é presa à área de trabalho nem vai para o fundo: aparece na frente e pega o foco.
+function adoptOverlay(win, name) {
+  overlays.set(name, win);
+  win.on('closed', () => { if (overlays.get(name) === win) overlays.delete(name); });
+  win.moveTop();
+  win.focus();
+}
+
 // Chamado no did-create-window: prende a janela e aplica cantos e cliques.
 function adopt(win, name) {
+  if (specs.get(name)?.overlay) return adoptOverlay(win, name);
   remember(wins, name, win);
   win.on('closed', () => { if (wins.get(name) === win) wins.delete(name); });
   keepRestored(win, scheduleRestack);
@@ -104,6 +116,8 @@ function setCard(name, spec) {
     win.setBounds(next.rect);
     applyShape(win, next);
   }
+  const over = overlays.get(name);
+  if (over && !over.isDestroyed()) over.setBounds(next.rect);
 }
 
 function forgetCard(name) {
@@ -112,8 +126,9 @@ function forgetCard(name) {
 
 // O desenho dos cartões caiu: as janelas antigas ficariam vazias na tela, embaixo das novas.
 function closeAll() {
-  for (const win of wins.values()) if (!win.isDestroyed()) win.destroy();
+  for (const win of [...wins.values(), ...overlays.values()]) if (!win.isDestroyed()) win.destroy();
   wins.clear();
+  overlays.clear();
 }
 
 const setMode = (m) => { mode = m; };

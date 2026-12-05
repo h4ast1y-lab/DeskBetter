@@ -2,7 +2,10 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const api = window.vitral;
 
-const state = { status: null, themes: [], wallpapers: [], cur: null, selId: null, dirty: false, boxes: null };
+const state = {
+  status: null, themes: [], wallpapers: [], cur: null, selId: null, dirty: false, boxes: null,
+  profile: { name: 'Você', photo: null },
+};
 const view = window.boxesView;
 
 // encodeURIComponent deixa ' ( ) passarem, e eles quebram um url('...') do CSS (pasta "O'Brien").
@@ -43,6 +46,8 @@ async function init() {
   state.themes = await api.themes.list();
   if (!state.themes.length) await createStarterThemes();
   $('#fIconSize').innerHTML = view.ICON_SIZES.map(([v, label]) => `<option value="${v}">${label}</option>`).join('');
+  bindProfile();
+  setProfile(await api.profile.get());
   select(state.status.activeTheme && state.themes.some((t) => t.id === state.status.activeTheme)
     ? state.status.activeTheme : state.themes[0].id);
   renderPresets();
@@ -106,7 +111,6 @@ function select(id) {
 function fillForm() {
   const t = state.cur;
   $('#fName').value = t.name;
-  $('#fUser').value = t.userName;
   $('#fClock').value = t.clock24 === false ? '12' : '24';
   $('#fSearch').value = t.searchUrl;
   $('#fGallery').value = t.galleryFolder || '';
@@ -148,7 +152,6 @@ function bindForm() {
   $$('#tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
   const bind = (sel, fn, ev = 'input') => $(sel).addEventListener(ev, (e) => { fn(e.target.value); changed(); });
   bind('#fName', (v) => (state.cur.name = v));
-  bind('#fUser', (v) => (state.cur.userName = v));
   bind('#fClock', (v) => (state.cur.clock24 = v === '24'), 'change');
   bind('#fSearch', (v) => (state.cur.searchUrl = v));
   bind('#fGallery', (v) => (state.cur.galleryFolder = v));
@@ -403,6 +406,179 @@ function renderPreviewBoxes() {
     <div class="pv-box" style="left:calc(var(--s) * ${b.x}px);top:calc(var(--s) * ${b.y}px);width:calc(var(--s) * ${b.width}px);height:calc(var(--s) * ${b.height}px);border-radius:calc(var(--s) * ${b.radius}px)">${esc(b.name)}</div>`).join('');
 }
 
+// ---------------- perfil ----------------
+// Nome e foto da saudação valem para todos os temas e mudam na hora na área de trabalho (como as caixas).
+// A foto é recortada aqui mesmo: o editor manda só o quadrado final, em PNG de 320 px.
+const CROP_FRAME = 168; // tamanho do círculo de recorte (style.css, .avatar-frame)
+const CROP_OUT = 320;
+const crop = { on: false, img: null, zoom: 1, ox: 0, oy: 0, drag: null };
+const initialOf = (name) => (name || 'V').trim().charAt(0).toUpperCase() || 'V';
+const greetingNow = () => {
+  const h = new Date().getHours();
+  return h >= 5 && h < 12 ? 'Bom dia' : h >= 12 && h < 18 ? 'Boa tarde' : 'Boa noite';
+};
+
+// Bolinha com a foto (ou a inicial, se não houver foto ou ela não abrir).
+function fillAvatar(el, p) {
+  el.textContent = initialOf(p.name);
+  if (!p.photo) return;
+  const img = document.createElement('img');
+  img.alt = '';
+  img.src = p.photo;
+  img.addEventListener('error', () => img.remove());
+  el.append(img);
+}
+
+function setProfile(p) {
+  if (!p || p.error) return;
+  state.profile = p;
+  renderProfile();
+}
+
+function renderProfile() {
+  const p = state.profile;
+  if (document.activeElement !== $('#pName')) $('#pName').value = p.name;
+  $('#pcName').textContent = p.name;
+  fillAvatar($('#pcAvatar'), p);
+  $('#ppName').textContent = p.name;
+  fillAvatar($('#ppAvatar'), p);
+  $('#ppHi').textContent = `${greetingNow()}, ${p.name}!`;
+  $('#btnPhotoRemove').disabled = !p.photo;
+  if (!crop.on) showStoredPhoto();
+  if (state.cur) renderPreview();
+}
+
+function showStoredPhoto() {
+  const p = state.profile;
+  const img = $('#avImg');
+  $('#avInitial').textContent = initialOf(p.name);
+  img.removeAttribute('style');
+  img.classList.toggle('hide', !p.photo);
+  if (p.photo) img.src = p.photo;
+  else img.removeAttribute('src');
+}
+
+let nameTimer = null;
+async function saveName() {
+  clearTimeout(nameTimer);
+  setProfile(await api.profile.setName($('#pName').value));
+}
+
+function bindProfile() {
+  $('#profileChip').addEventListener('click', () => showTab('perfil'));
+  $('#pName').addEventListener('input', () => {
+    // A prévia muda enquanto digita; a área de trabalho, meio segundo depois de parar.
+    state.profile = { ...state.profile, name: $('#pName').value.replace(/\s+/g, ' ').trim() || 'Você' };
+    renderProfile();
+    clearTimeout(nameTimer);
+    nameTimer = setTimeout(saveName, 500);
+  });
+  $('#pName').addEventListener('change', saveName);
+  $('#pName').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#pName').blur(); });
+  $('#btnPhoto').addEventListener('click', pickPhoto);
+  $('#btnPhotoRemove').addEventListener('click', async () => {
+    setProfile(await api.profile.removePhoto());
+    showLog([{ ok: true, text: 'Foto do perfil removida' }]);
+  });
+  $('#btnCropCancel').addEventListener('click', endCrop);
+  $('#btnCropSave').addEventListener('click', saveCrop);
+  $('#avZoom').addEventListener('input', () => zoomTo(Number($('#avZoom').value)));
+
+  const frame = $('#avFrame');
+  frame.addEventListener('pointerdown', (e) => {
+    if (!crop.on) return;
+    frame.setPointerCapture(e.pointerId);
+    crop.drag = { x: e.clientX, y: e.clientY, ox: crop.ox, oy: crop.oy };
+  });
+  frame.addEventListener('pointermove', (e) => {
+    if (!crop.drag) return;
+    crop.ox = crop.drag.ox + e.clientX - crop.drag.x;
+    crop.oy = crop.drag.oy + e.clientY - crop.drag.y;
+    layoutCrop();
+  });
+  const stop = () => { crop.drag = null; };
+  frame.addEventListener('pointerup', stop);
+  frame.addEventListener('pointercancel', stop);
+  frame.addEventListener('wheel', (e) => {
+    if (!crop.on) return;
+    e.preventDefault();
+    zoomTo(crop.zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08));
+  }, { passive: false });
+}
+
+async function pickPhoto() {
+  const r = await api.profile.pickPhoto();
+  if (!r) return;
+  if (r.error) return showLog([{ ok: false, text: r.error }]);
+  const img = new Image();
+  img.src = r.dataUrl;
+  try {
+    await img.decode();
+  } catch {
+    return showLog([{ ok: false, text: 'Não deu para abrir essa imagem.' }]);
+  }
+  Object.assign(crop, { on: true, img, zoom: 1, ox: 0, oy: 0, drag: null });
+  $('#avZoom').value = '1';
+  $('#avImg').src = img.src;
+  $('#avImg').classList.remove('hide');
+  $('#avFrame').classList.add('cropping');
+  $('#cropTools').classList.remove('hide');
+  $('#photoActions').classList.add('hide');
+  layoutCrop();
+}
+
+function endCrop() {
+  Object.assign(crop, { on: false, img: null, drag: null });
+  $('#avFrame').classList.remove('cropping');
+  $('#cropTools').classList.add('hide');
+  $('#photoActions').classList.remove('hide');
+  showStoredPhoto();
+}
+
+// Tamanho da foto no círculo: cobre o círculo inteiro com zoom 1.
+function cropSize() {
+  const { naturalWidth: w, naturalHeight: h } = crop.img;
+  const s = (CROP_FRAME / Math.min(w, h)) * crop.zoom;
+  return { w: w * s, h: h * s };
+}
+
+function zoomTo(z) {
+  if (!crop.on) return;
+  const next = Math.min(4, Math.max(1, z));
+  crop.ox *= next / crop.zoom;
+  crop.oy *= next / crop.zoom;
+  crop.zoom = next;
+  $('#avZoom').value = String(next);
+  layoutCrop();
+}
+
+// A foto nunca deixa um pedaço do círculo vazio.
+function layoutCrop() {
+  const { w, h } = cropSize();
+  const mx = (w - CROP_FRAME) / 2;
+  const my = (h - CROP_FRAME) / 2;
+  crop.ox = Math.max(-mx, Math.min(mx, crop.ox));
+  crop.oy = Math.max(-my, Math.min(my, crop.oy));
+  Object.assign($('#avImg').style, {
+    width: `${w}px`, height: `${h}px`, left: `${(CROP_FRAME - w) / 2 + crop.ox}px`, top: `${(CROP_FRAME - h) / 2 + crop.oy}px`,
+  });
+}
+
+async function saveCrop() {
+  const { w, h } = cropSize();
+  const k = CROP_OUT / CROP_FRAME;
+  const canvas = document.createElement('canvas');
+  canvas.width = CROP_OUT;
+  canvas.height = CROP_OUT;
+  const g = canvas.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(crop.img, ((CROP_FRAME - w) / 2 + crop.ox) * k, ((CROP_FRAME - h) / 2 + crop.oy) * k, w * k, h * k);
+  const r = await api.profile.savePhoto(canvas.toDataURL('image/png'));
+  if (!r || r.error) return showLog([{ ok: false, text: r?.error || 'Não deu para guardar a foto.' }]);
+  endCrop();
+  setProfile(r);
+  showLog([{ ok: true, text: 'Foto do perfil atualizada' }]);
+}
 
 // ---------------- prévia ----------------
 function renderPreview() {
@@ -422,8 +598,8 @@ function renderPreview() {
   $$('.pv').forEach((el) => el.classList.toggle('off', !vitral || t.widgets[el.dataset.w] === false));
   $('#pvSide').innerHTML = '<i class="search"></i>' + t.links.map((l) => `<i style="${bgImage(favicon(l.url))}"></i>`).join('');
   renderPreviewBoxes();
-  $('#pvName').textContent = t.userName;
-  $('#pvInitial').textContent = (t.userName || 'V').trim().charAt(0).toUpperCase();
+  $('#pvName').textContent = state.profile.name;
+  fillAvatar($('#pvInitial'), state.profile);
   renderClock();
 }
 
@@ -436,8 +612,7 @@ function renderClock() {
   const wd = now.toLocaleDateString('pt-BR', { weekday: 'long' });
   $('#pvDate').textContent = `${wd}  ${now.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`;
   $('#pvMonth').textContent = now.toLocaleDateString('pt-BR', { month: 'long' });
-  const greet = h < 5 ? 'Boa noite' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
-  $('#pvHi').textContent = `${greet}, ${state.cur.userName}!`;
+  $('#pvHi').textContent = `${greetingNow()}, ${state.profile.name}!`;
 
   const first = new Date(now.getFullYear(), now.getMonth(), 1).getDay();
   const total = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();

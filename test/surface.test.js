@@ -89,3 +89,11 @@ test('cartão reaberto vai para o fim da ordem de abertura (caixas continuam aci
   assert.equal(wins.get('caixa:novos'), 'nova');
   assert.deepEqual(bottomOrder([...wins.keys()]), ['caixa:novos', 'Relogio']);
 });
+
+test('agenda aberta: transparente, recebe o teclado, sem acrílico', () => {
+  const o = openOptions({ rect, blur: false, overlay: true }, 'acrylic');
+  assert.equal(o.transparent, true);
+  assert.equal(o.focusable, true);
+  assert.equal(o.backgroundMaterial, undefined);
+  assert.equal(o.skipTaskbar, true);
+});

@@ -8,6 +8,7 @@ import * as saudacao from './widgets/saudacao.mjs';
 import * as galeria from './widgets/galeria.mjs';
 import * as player from './widgets/player.mjs';
 import * as caixa from './widgets/caixa.mjs';
+import * as agenda from './agenda.mjs';
 
 const WIDGETS = {
   Painel: { render() {} },
@@ -20,8 +21,9 @@ const WIDGETS = {
 };
 
 const api = window.vitral;
-const open = new Map(); // nome -> { win, glass, timers, media }
-let current = null; // { theme, glassMode, cards, layout }
+const open = new Map(); // nome -> { win, glass, timers, media, agenda }
+let current = null; // { theme, glassMode, cards, layout, profile }
+let profile = null; // { name, photo }: chega junto com o tema e também sozinho, quando muda
 let lastMedia = null;
 let queue = Promise.resolve();
 
@@ -44,7 +46,7 @@ function openCard(name, spec) {
     const r = spec.rect;
     const win = window.open('card.html', name, `left=${r.x},top=${r.y},width=${r.width},height=${r.height}`);
     if (!win) return resolve(null);
-    const entry = { win, glass: current.glassMode, timers: [], media: [] };
+    const entry = { win, glass: current.glassMode, timers: [], media: [], agenda: [] };
     open.set(name, entry);
     const done = () => { clearTimeout(timer); resolve(entry); };
     const timer = setTimeout(done, 5000);
@@ -73,6 +75,7 @@ function paint(name, spec, widget, extra = {}) {
   entry.timers.forEach(clearInterval);
   entry.timers = [];
   entry.media = [];
+  entry.agenda = [];
 
   const doc = entry.win.document;
   const c = theme.colors;
@@ -121,6 +124,12 @@ function paint(name, spec, widget, extra = {}) {
       entry.media.push(fn);
       if (lastMedia) fn(lastMedia);
     },
+    // Tarefas, lembretes ou notas mudaram (o calendário pequeno redesenha os pontinhos).
+    onAgenda(fn) {
+      entry.agenda.push(fn);
+    },
+    openAgenda: (day) => openAgenda(day),
+    profile: profile || { name: 'Você', photo: null },
     ...extra,
   };
   try {
@@ -135,6 +144,7 @@ const stale = (entry, glass) => entry.glass !== glass || entry.win.closed;
 
 async function apply(payload) {
   current = payload;
+  if (payload.profile) profile = payload.profile;
   const want = payload.cards || {};
   let opened = false;
   for (const [name, entry] of [...open]) {
@@ -188,6 +198,23 @@ const enqueue = (fn) => {
 };
 api.desktop.onTheme((payload) => enqueue(() => apply(payload)));
 api.desktop.onBoxes((data) => enqueue(() => applyBoxes(data)));
+
+// Nome ou foto mudaram no editor: só a saudação é redesenhada.
+api.desktop.onProfile((p) => enqueue(() => {
+  profile = p;
+  if (current?.cards?.Saudacao) paint('Saudacao', current.cards.Saudacao, WIDGETS.Saudacao);
+}));
+
+// ---------- agenda (calendário grande) ----------
+function openAgenda(day) {
+  if (!current?.theme) return;
+  const realCards = () => ['Painel', 'Calendario'].map((n) => open.get(n)?.win).filter(Boolean);
+  agenda.open({ api: api.desktop, theme: current.theme, day, realCards });
+}
+api.desktop.onAgendaOpen((day) => openAgenda(day)); // clique no aviso de um lembrete
+api.desktop.onAgendaChanged(() => {
+  for (const entry of open.values()) entry.agenda.forEach((fn) => fn());
+});
 
 api.media.onChange((np) => {
   lastMedia = np;

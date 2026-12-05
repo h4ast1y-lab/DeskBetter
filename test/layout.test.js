@@ -103,3 +103,25 @@ test('barra lateral com muitos sites não passa do fim da tela', () => {
   assert.ok(r.y + r.height <= REF.height - 52, `termina em ${r.y + r.height}`);
   assert.equal(cardRect('Lateral', L1, { links: 5 }).height, 44 + 6 * 62);
 });
+
+const { agendaSpec, AGENDA } = require('../src/desktop/layout');
+test('agenda: janela na área útil, palco no lugar dos cartões', () => {
+  const L = computeLayout({ x: 0, y: 0, width: 2560, height: 1440 });
+  const s = agendaSpec(L, { x: 0, y: 0, width: 2560, height: 1388 }, { Painel: {}, Calendario: {} });
+  assert.deepEqual(s.rect, { x: 0, y: 0, width: 2560, height: 1388 });
+  assert.deepEqual(s.stage, { x: 320, y: 180, scale: 1 });
+  assert.deepEqual(s.from.card, { x: 205, y: 330, width: 300, height: 360, radius: 26 });
+  assert.deepEqual(s.from.panel, { x: 150, y: 110, width: 1620, height: 750, radius: 38 });
+  assert.equal(s.to.card.width, AGENDA.card.w);
+});
+test('agenda: barra de tarefas em cima desloca o palco; sem painel nem calendário', () => {
+  const s = agendaSpec(computeLayout({ x: 0, y: 0, width: 1920, height: 1080 }), { x: 0, y: 48, width: 1920, height: 1032 });
+  assert.deepEqual(s.stage, { x: 0, y: -48, scale: 1 });
+  assert.deepEqual(s.from, { panel: null, card: null });
+});
+test('agenda grande cabe acima da barra de tarefas e dentro do painel', () => {
+  const { panel, card } = AGENDA;
+  assert.ok(panel.y + panel.h <= REF.height - 52 - 30);
+  assert.ok(card.x >= panel.x && card.y >= panel.y);
+  assert.ok(card.x + card.w <= panel.x + panel.w && card.y + card.h <= panel.y + panel.h);
+});

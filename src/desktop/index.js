@@ -2,7 +2,7 @@
 // Uma página anfitriã invisível abre os cartões; aqui decidimos onde ficam e que vidro usam.
 const { BrowserWindow, screen, nativeTheme } = require('electron');
 const surface = require('./surface');
-const { computeLayout, cardSpecs, boxSpecs, boxCell } = require('./layout');
+const { computeLayout, cardSpecs, boxSpecs, boxCell, agendaSpec: layoutAgenda } = require('./layout');
 const { glassMode, isLight } = require('./glass');
 const { createBoxService } = require('./boxService');
 const w32 = require('../native/win32');
@@ -18,6 +18,7 @@ let boxCards = {}; // caixas
 let layout = null;
 let boxes = null; // serviço das caixas
 let boxesOn = true; // desligadas quando o usuário prefere os ícones do Windows
+let profile = { name: 'Você', photo: null }; // nome e foto (endereço vfile:) da saudação
 
 const currentLayout = () => computeLayout(screen.getPrimaryDisplay().bounds);
 const widgetsOn = (t) => !!t && t.rainmeter?.mode !== 'layout';
@@ -52,7 +53,7 @@ async function publishBoxes() {
 
 async function publish() {
   await ready;
-  send('desktop:theme', { theme, glassMode: mode, cards, layout });
+  send('desktop:theme', { theme, glassMode: mode, cards, layout, profile });
   await publishBoxes();
 }
 
@@ -85,6 +86,21 @@ function checkGlass() {
   mode = next;
   surface.setMode(mode);
   redraw();
+}
+
+// Perfil novo: só a saudação é redesenhada (os outros cartões ficam como estão).
+async function setProfile(p) {
+  profile = p;
+  await ready;
+  send('desktop:profile', profile);
+}
+
+// Janela da agenda (calendário grande): registrada aqui antes de o anfitrião abri-la.
+function agendaSpec() {
+  if (!layout) return null;
+  const spec = layoutAgenda(layout, screen.getPrimaryDisplay().workArea, cards);
+  surface.setCard('Agenda', { rect: spec.rect, radius: 0, blur: false, clickThrough: false, overlay: true });
+  return spec;
 }
 
 // Liga ou desliga as janelas das caixas (a organização continua guardada).
@@ -141,5 +157,5 @@ const getBoxes = () => (boxes && layout && theme ? boxesPayload() : null);
 
 module.exports = {
   startDesktop, applyDesktopTheme, isHost, currentTheme, getLayout, send, boxService, getBoxes,
-  setBoxesEnabled,
+  setBoxesEnabled, setProfile, agendaSpec,
 };

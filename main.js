@@ -3,9 +3,11 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { spawn } = require('child_process');
-const { app, BrowserWindow, Tray, Menu, ipcMain, dialog, protocol, net, shell } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, dialog, protocol, net, shell, Notification } = require('electron');
 
 const themes = require('./src/themes');
+const profileLib = require('./src/profile');
+const { createAgenda } = require('./src/agenda');
 const we = require('./src/wallpaperEngine');
 const rm = require('./src/rainmeter');
 const media = require('./src/media');
@@ -52,6 +54,27 @@ const readSettings = () => { try { return JSON.parse(fs.readFileSync(settingsFil
 const writeSettings = (s) => fs.writeFileSync(settingsFile(), JSON.stringify({ ...readSettings(), ...s }, null, 2));
 
 const vfileUrl = (file) => `vfile://local/${encodeURIComponent(file)}`;
+
+// ---------- perfil (nome e foto da saudação, o mesmo em todos os temas) ----------
+const profileDir = () => path.join(app.getPath('userData'), 'perfil');
+
+// Antes do perfil, o nome ficava em cada tema: na primeira vez vale o do tema ativo.
+function readProfile() {
+  const s = readSettings();
+  const legacy = s.profile ? null : themes.list().find((t) => t.id === s.activeTheme)?.userName;
+  const p = profileLib.normalize(s.profile, legacy);
+  const photoOk = p.photo && path.dirname(p.photo) === profileDir() && fs.existsSync(p.photo);
+  return { name: p.name, photo: photoOk ? p.photo : null };
+}
+
+// O mesmo perfil, com a foto como endereço que as páginas conseguem abrir.
+const profileView = (p = readProfile()) => ({ name: p.name, photo: p.photo ? vfileUrl(p.photo) : null });
+
+function saveProfile(p) {
+  writeSettings({ profile: { name: p.name, photo: p.photo } });
+  desktop.setProfile(profileView(p)).catch((err) => console.error('[vitral] perfil:', err.message));
+  return profileView(p);
+}
 
 // ---------- protocolos ----------
 function registerProtocols() {
@@ -238,7 +261,43 @@ function registerIpc() {
     win?.webContents.send('media', np);
     desktop.send('media', np);
   });
+  registerProfileIpc();
   registerDesktopIpc();
+}
+
+// Perfil: só o editor muda. A foto chega já recortada (PNG quadrado) pelo próprio editor.
+function registerProfileIpc() {
+  const fromEditor = (e) => !!win && !win.isDestroyed() && e.sender === win.webContents;
+  ipcMain.handle('profile:get', (e) => (fromEditor(e) ? profileView() : null));
+  ipcMain.handle('profile:setName', (e, name) => {
+    if (!fromEditor(e)) return null;
+    return saveProfile({ ...readProfile(), name: profileLib.cleanName(name) || profileLib.DEFAULT_NAME });
+  });
+  ipcMain.handle('profile:pickPhoto', async (e) => {
+    if (!fromEditor(e)) return null;
+    const r = await dialog.showOpenDialog(win, {
+      title: 'Escolher foto do perfil',
+      properties: ['openFile'],
+      filters: [{ name: 'Imagens', extensions: ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp'] }],
+    });
+    if (r.canceled || !r.filePaths[0]) return null;
+    try {
+      return { dataUrl: profileLib.readSource(r.filePaths[0]) };
+    } catch (err) {
+      return { error: err.message };
+    }
+  });
+  ipcMain.handle('profile:savePhoto', (e, dataUrl) => {
+    if (!fromEditor(e)) return null;
+    const buf = profileLib.decodePhoto(dataUrl);
+    if (!buf) return { error: 'Não deu para guardar essa foto.' };
+    return saveProfile({ ...readProfile(), photo: profileLib.writePhoto(profileDir(), buf) });
+  });
+  ipcMain.handle('profile:removePhoto', (e) => {
+    if (!fromEditor(e)) return null;
+    profileLib.removePhotos(profileDir());
+    return saveProfile({ ...readProfile(), photo: null });
+  });
 }
 
 // Pedidos do anfitrião dos cartões; qualquer outra página é ignorada.
@@ -274,7 +333,48 @@ function registerDesktopIpc() {
     const folder = desktop.currentTheme()?.galleryFolder;
     if (fromHost(e) && folder) shell.openPath(folder);
   });
+  // Clique na pílula da saudação: abre o editor na aba Perfil.
+  ipcMain.handle('desktop:openProfile', (e) => { if (fromHost(e)) openEditorTab({ tab: 'perfil' }); });
+  ipcMain.handle('agenda:spec', (e) => (fromHost(e) ? desktop.agendaSpec() : null));
+  ipcMain.handle('agenda:range', (e, from, to) => (fromHost(e) && agenda ? agenda.range(from, to) : {}));
+  ipcMain.handle('agenda:update', (e, op) => (fromHost(e) && agenda ? agenda.update(op) : { ok: false, error: 'Agenda indisponível' }));
   registerBoxIpc(fromHost);
+}
+
+// ---------- agenda e lembretes ----------
+let agenda = null;
+const notices = new Set(); // avisos na tela (sem referência, o clique no aviso se perde)
+
+function showReminder(r) {
+  if (!Notification.isSupported()) return;
+  const n = new Notification({
+    title: r.late ? `Lembrete das ${r.time} (atrasado)` : `Lembrete · ${r.time}`,
+    body: r.text,
+    ...(fs.existsSync(APP_ICON) ? { icon: APP_ICON } : {}),
+  });
+  notices.add(n);
+  const forget = () => notices.delete(n);
+  n.on('click', () => { forget(); desktop.send('agenda:open', r.day); });
+  n.on('close', forget);
+  n.on('failed', (_e, err) => { forget(); console.error('[vitral] lembrete:', err); });
+  n.show();
+}
+
+function checkReminders() {
+  if (!agenda) return;
+  for (const r of agenda.due(new Date())) {
+    agenda.notified(r.id, r.day);
+    showReminder(r);
+  }
+}
+
+function startAgenda() {
+  agenda = createAgenda({
+    file: path.join(app.getPath('userData'), 'agenda.json'),
+    onChange: () => desktop.send('agenda:changed'),
+  });
+  setTimeout(checkReminders, 5000);
+  setInterval(checkReminders, 20000);
 }
 
 // ---------- caixas ----------
@@ -304,14 +404,16 @@ async function trashItem(item) {
   if (response === 0) await shell.trashItem(item.path).catch((err) => dialog.showErrorBox('Vitral', err.message));
 }
 
-// Renomear, criar e apagar caixas ficam na aba Caixas do Vitral.
-function openBoxesTab(action, boxId) {
+// Abre o editor numa aba: { tab, action, boxId }. Renomear, criar e apagar caixas ficam na aba
+// Caixas; nome e foto, na aba Perfil.
+function openEditorTab(request) {
   showWindow();
   // Aberto escondido (início com o Windows), o editor acabou de ser criado: espera a página.
-  const send = () => win.webContents.send('open-tab', { tab: 'caixas', action, boxId });
+  const send = () => win.webContents.send('open-tab', request);
   if (win.webContents.isLoading()) win.webContents.once('did-finish-load', send);
   else send();
 }
+const openBoxesTab = (action, boxId) => openEditorTab({ tab: 'caixas', action, boxId });
 
 function registerBoxIpc(fromHost) {
   ipcMain.handle('boxes:get', (e) => (fromHost(e) ? desktop.getBoxes() : fromVitral(e) ? desktop.boxService()?.state() : null));
@@ -380,6 +482,8 @@ app.whenReady().then(async () => {
     boxFile: path.join(app.getPath('userData'), 'boxes.json'),
   });
   if (firstOrganization) writeSettings({ itopImported: true });
+  await desktop.setProfile(profileView());
+  startAgenda();
   startIconsGuard();
   applyStartDefault();
   if (!process.argv.includes('--hidden')) createWindow();
