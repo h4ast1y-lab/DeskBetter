@@ -37,6 +37,33 @@ export function render(root, theme, ctx) {
     });
   };
 
+  // Ícone de um item. Enquanto o ícone do Windows não chega (ou se ele não existir), fica a inicial do
+  // nome no lugar. Ícone que já veio antes (api.knownIcon) aparece direto, sem a letra piscar.
+  const icon = (it, id) => {
+    const img = el('img', 'icone');
+    img.alt = '';
+    img.draggable = false;
+    if (it.kind === 'recycle') {
+      img.src = 'img/lixeira.svg';
+      return img;
+    }
+    const letra = el('span', 'icone icone-letra', [...it.name.trim()][0]?.toLocaleUpperCase('pt-BR') || '?');
+    letra.setAttribute('aria-hidden', 'true');
+    const show = (src) => {
+      if (!src) return;
+      img.addEventListener('load', () => letra.replaceWith(img), { once: true });
+      img.src = src;
+    };
+    img.addEventListener('error', () => img.replaceWith(letra), { once: true });
+    const known = api.knownIcon?.(id);
+    if (known) {
+      img.src = known;
+      return img;
+    }
+    if (known === undefined) api.itemIcon(id).then(show, () => {});
+    return letra;
+  };
+
   // ---- barra do título ----
   const barra = el('div', 'barra');
   const seta = el('span', 'seta');
@@ -63,12 +90,7 @@ export function render(root, theme, ctx) {
     c.draggable = true;
     c.title = it.name;
     c.dataset.id = id;
-    const img = el('img', 'icone');
-    img.alt = '';
-    img.draggable = false;
-    if (it.kind === 'recycle') img.src = 'img/lixeira.svg';
-    else api.itemIcon(id).then((src) => { if (src) img.src = src; }, () => {});
-    c.append(img, el('div', 'rotulo', it.name));
+    c.append(icon(it, id), el('div', 'rotulo', it.name));
     c.addEventListener('click', (e) => { e.stopPropagation(); select(c); });
     c.addEventListener('dblclick', () => api.openItem(id));
     c.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); select(c); api.itemMenu(id); });

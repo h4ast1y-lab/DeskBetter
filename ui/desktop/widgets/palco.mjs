@@ -12,6 +12,14 @@ const DWM_RADIUS = 8; // cantos que o Windows põe nas janelas com acrílico ('r
 export const shrink = (r, k) => ({ x: r.x + (r.width * (1 - k)) / 2, y: r.y + (r.height * (1 - k)) / 2, width: r.width * k, height: r.height * k, radius: r.radius });
 export const grow = (r, px) => ({ x: r.x - px, y: r.y - px, width: r.width + 2 * px, height: r.height + 2 * px, radius: r.radius + px });
 export const geometry = (r) => ({ left: `${r.x}px`, top: `${r.y}px`, width: `${r.width}px`, height: `${r.height}px`, borderRadius: `${r.radius}px` });
+// A parte de `a` que fica dentro de `b` (largura ou altura 0 se não se tocam), com os cantos de `a`.
+export function overlap(a, b) {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const width = Math.max(0, Math.min(a.x + a.width, b.x + b.width) - x);
+  const height = Math.max(0, Math.min(a.y + a.height, b.y + b.height) - y);
+  return { x, y, width, height, radius: a.radius };
+}
 
 // Cores e sombras do painel e do cartão, parados na área de trabalho (rest) e com a agenda aberta
 // (open). As sombras têm sempre duas camadas (fora e dentro), para a animação passar de uma para a
@@ -74,7 +82,13 @@ export function render(root, theme, ctx) {
   if (!cal) card.style.opacity = '0';
   if (cal) {
     Object.assign(mini.style, geometry({ ...cal, radius: 0 }));
-    renderMini(mini, ctx);
+    // O conteúdo é desenhado no tamanho original do cartão e escalado para o tamanho escolhido no
+    // tema (aba Arrumar). A escala fica numa camada de dentro: a agenda anima a de fora.
+    const k = palco.calendar.scale ?? 1;
+    const inner = el('palco-mini-conteudo');
+    Object.assign(inner.style, { width: `${cal.width / k}px`, height: `${cal.height / k}px`, transform: `scale(${k})` });
+    mini.append(inner);
+    renderMini(inner, ctx);
   } else {
     mini.hidden = true;
   }

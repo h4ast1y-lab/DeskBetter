@@ -111,11 +111,13 @@ function paint(name, spec, widget, extra = {}) {
     card.style.borderRadius = `${spec.radius}px`;
     card.style.border = `1.5px solid ${edge}`;
   }
+  // Conteúdo no tamanho em que foi desenhado, escalado para a tela e para o tamanho escolhido no tema.
+  const scale = layout.scale * (spec.contentScale ?? 1);
   const content = doc.createElement('div');
   content.className = 'content';
-  content.style.width = `${Math.round(spec.rect.width / layout.scale)}px`;
-  content.style.height = `${Math.round(spec.rect.height / layout.scale)}px`;
-  content.style.transform = `scale(${layout.scale})`;
+  content.style.width = `${Math.round(spec.rect.width / scale)}px`;
+  content.style.height = `${Math.round(spec.rect.height / scale)}px`;
+  content.style.transform = `scale(${scale})`;
   card.append(content);
   doc.body.replaceChildren(card);
 
@@ -181,14 +183,23 @@ let boxesData = null; // { boxes, items, cards, cell }
 let dragging = null; // item sendo arrastado entre janelas
 const drag = { get: () => dragging, set: (v) => { dragging = v; } };
 
-// Ícones já pedidos ficam guardados aqui, para redesenhar uma caixa sem piscar.
-const icons = new Map();
+// Ícones já pedidos ficam guardados aqui, para redesenhar uma caixa sem piscar: o que já chegou é
+// usado na hora (knownIcon), sem esperar outra resposta do processo principal.
+const icons = new Map(); // id -> { promise, src } (src: undefined enquanto não chega; null sem ícone)
 const boxApi = {
   ...api.desktop,
   itemIcon(id) {
-    if (!icons.has(id)) icons.set(id, api.desktop.itemIcon(id));
-    return icons.get(id);
+    if (!icons.has(id)) {
+      const entry = { src: undefined };
+      entry.promise = api.desktop.itemIcon(id).then(
+        (src) => { entry.src = src || null; return entry.src; },
+        () => { icons.delete(id); return null; }, // falhou: na próxima vez pede de novo
+      );
+      icons.set(id, entry);
+    }
+    return icons.get(id).promise;
   },
+  knownIcon: (id) => icons.get(id)?.src,
 };
 
 async function applyBoxes(data, reopen = false) {

@@ -4,7 +4,7 @@ Personaliza a área de trabalho do Windows 11 com temas completos. Um tema junta
 
 - **papel de parede**, aplicado pelo Wallpaper Engine;
 - **widgets de vidro** desenhados pelo próprio Vitral (relógio, calendário, saudação, galeria, player de música e barra de sites), com desfoque de verdade;
-- **cores** e **tamanho dos ícones das caixas**.
+- **cores**, **tamanho dos ícones das caixas** e **onde fica cada widget e de que tamanho**.
 
 As **caixas** de vidro, no alto da tela, organizam os ícones da área de trabalho (substituem o iTop Easy Desktop). O calendário abre uma **agenda** com tarefas, lembretes e notas, e a saudação mostra o **seu nome e a sua foto**. A **barra de tarefas** vira uma dock de vidro pelo Windhawk (veja abaixo).
 
@@ -27,7 +27,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build.ps1
 
 Clique com o botão direito no ícone da bandeja para:
 
-- **Abrir o Vitral**: o editor de temas (abas Geral, Papel de parede, Cores, Widgets, Atalhos, Caixas e Perfil);
+- **Abrir o Vitral**: o editor de temas (abas Geral, Papel de parede, Cores, Widgets, Atalhos, Caixas, Arrumar e Perfil);
 - **Aplicar tema**;
 - **Mostrar ícones do Windows**: desliga as caixas e mostra os ícones normais (a organização continua guardada);
 - **Iniciar com o Windows**: liga ou desliga o atalho de início;
@@ -39,7 +39,19 @@ Clique com o botão direito no ícone da bandeja para:
 - Mostram o que está em `%USERPROFILE%\Desktop`, em `C:\Users\Public\Desktop` e a Lixeira. Arquivo novo cai em **Novos**.
 - Botão direito num ícone: Abrir, Mostrar no Explorador, Mover para a Lixeira…, Tirar da caixa. No título da caixa: Renomear…, Nova caixa…, Apagar caixa… (os itens voltam para Novos).
 - Na primeira vez, o Vitral copiou a organização do iTop (Programas, Pastas e Coisas).
+- Os ícones são os mesmos que o Explorador mostra, em até 256 px (o do programa, o escolhido no atalho, o da pasta, a miniatura de uma foto). Um ícone que só existe pequeno (como o de muitos jogos da Steam) é ampliado para o tamanho da caixa. Enquanto o ícone não chega, ou se o Windows não tiver um, aparece a inicial do nome.
+- O **tamanho dos ícones** é do tema: na aba **Caixas**, de 32 a 96 px (as marcas Pequeno, Médio e Grande são os tamanhos antigos). Ao lado aparece uma amostra no tamanho escolhido.
 - Se o Vitral fechar ou travar, os ícones normais do Windows voltam em até 3 segundos (um processo à parte, o "vigia", cuida disso).
+
+## Arrumar (lugar e tamanho dos widgets)
+
+- Na aba **Arrumar** do editor, a prévia mostra a tela inteira. Clique num widget ou numa caixa para selecionar.
+- **Lugar**: arraste o widget. Ele encaixa nas bordas e no meio dos outros widgets e da tela, com uma linha-guia (segure **Alt** para soltar sem encaixar). Nunca fica atrás da barra de tarefas nem fora da tela.
+- **Tamanho**: arraste o círculo do canto, ou use a barra **Tamanho**, de 60% a 150%. O conteúdo cresce junto (letras, ícones, cantos). A barra **Tamanho de todos os elementos** muda tudo de uma vez.
+- **Teclado**: com um elemento selecionado, as setas movem 5 px (com Shift, 25 px), **+** e **−** mudam o tamanho e **Esc** tira a seleção.
+- As caixas ficam sempre no topo, à direita: só o tamanho delas muda, e elas se rearrumam em linhas se não couberem.
+- **Voltar ao padrão** desfaz o elemento selecionado; **Lugares originais** e **Tamanhos originais** desfazem tudo.
+- Fica guardado no tema (`desktopSizes` e `widgetPositions`). Use **Aplicar tema** para levar para a área de trabalho.
 
 ## Perfil (nome e foto)
 
@@ -95,6 +107,7 @@ Com "Efeitos de transparência" desligado nas Configurações do Windows (ou no 
 | Tarefas, lembretes e notas | `%APPDATA%\vitral\agenda.json` |
 | Foto do perfil | `%APPDATA%\vitral\perfil\` (o nome fica em `settings.json`) |
 | Ícones de sites baixados | `%APPDATA%\vitral\icon-cache\` |
+| Ícones dos itens das caixas | `%APPDATA%\vitral\icon-cache\items\` (um PNG por item; pode apagar, eles são refeitos) |
 | Aviso de "ícones escondidos" | `%APPDATA%\vitral\icones-escondidos.flag` (o vigia usa para devolver os ícones) |
 | Atalho de início | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\Vitral.lnk` |
 | Seu layout antigo do Rainmeter | `%APPDATA%\Rainmeter\Layouts\Antes do Vitral` |
@@ -103,12 +116,13 @@ Com "Efeitos de transparência" desligado nas Configurações do Windows (ou no 
 ## Arquivos do app
 
 - `main.js`: bandeja, editor, menus das caixas e início com o Windows
-- `src/desktop/`: cartões de vidro (`surface`, `layout`, `glass`), caixas (`boxes`, `boxStore`, `boxService`, `items`, `itemIcons`), importação do iTop (`itopImport`) e proteção dos ícones (`iconsGuard`)
+- `ui/desktopLayout.js`: a geometria da área de trabalho (lugar e tamanho de cada cartão e caixa, encaixe), a mesma no app e na prévia do editor; `src/desktop/layout.js` só a reexporta
+- `src/desktop/`: cartões de vidro (`surface`, `glass`), caixas (`boxes`, `boxStore`, `boxService`, `items`, `itemIcons`, `iconPixels`), importação do iTop (`itopImport`) e proteção dos ícones (`iconsGuard`)
 - `src/watchdog.js`: o vigia que devolve os ícones se o Vitral cair
 - `src/startup.js`: o atalho de início com o Windows
 - `src/agenda.js`: tarefas, lembretes e notas (repetições, avisos); `src/profile.js`: nome e foto do perfil
 - `ui/desktop/agenda.mjs` e `agenda.css`: a agenda grande e a animação de abrir e fechar
-- `src/native/win32.js`: chamadas ao Windows (koffi)
+- `src/native/win32.js`: chamadas ao Windows (koffi); `src/native/shellImage.js`: ícones e miniaturas como o Explorador mostra
 - `src/apply.js`, `src/themes.js`, `src/wallpaperEngine.js`, `src/rainmeter.js`: temas e integrações
 - `src/media.ps1` e `src/media.js`: leem o que está tocando pelos controles de mídia do Windows
 - `ui/`: o editor; `ui/desktop/`: a janela anfitriã e os widgets

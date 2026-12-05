@@ -31,7 +31,7 @@ function send(channel, payload) {
 function boxesPayload() {
   const state = boxes.state();
   const iconSize = theme?.boxes?.iconSize || 'medio';
-  const next = boxesOn ? boxSpecs(state.boxes, layout, iconSize) : {};
+  const next = boxesOn ? boxSpecs(state.boxes, layout, iconSize, theme?.desktopSizes) : {};
   for (const name of Object.keys(boxCards)) if (!next[name]) surface.forgetCard(name);
   for (const [name, spec] of Object.entries(next)) surface.setCard(name, spec);
   boxCards = next;
@@ -64,7 +64,8 @@ async function applyDesktopTheme(t) {
   theme = t;
   layout = currentLayout();
   const { workArea } = screen.getPrimaryDisplay();
-  const next = desktopCards(widgetsOn(t) ? t.widgets : null, (t.links || []).length, layout, workArea);
+  const arrange = { sizes: t.desktopSizes, positions: t.widgetPositions }; // aba Arrumar do editor
+  const next = desktopCards(widgetsOn(t) ? t.widgets : null, (t.links || []).length, layout, workArea, arrange);
   for (const name of Object.keys(cards)) if (!next[name]) surface.forgetCard(name);
   for (const [name, spec] of Object.entries(next)) surface.setCard(name, spec);
   cards = next;

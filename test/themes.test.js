@@ -38,3 +38,20 @@ test('tema com campos quebrados ainda abre no editor', () => {
   assert.equal(t.name, 'Tema sem nome');
   assert.equal(t.colors.accent, defaults().colors.accent);
 });
+
+test('tema antigo ganha tamanhos e posições padrão; valores inválidos são limpos', () => {
+  const old = normalize({ boxes: { iconSize: 'grande' } });
+  assert.deepEqual(old.desktopSizes, { all: 100, elements: {} });
+  assert.deepEqual(old.widgetPositions, {});
+  assert.equal(old.boxes.iconSize, 'grande');
+  const t = normalize({
+    boxes: { iconSize: 57.6 },
+    desktopSizes: { all: 120, elements: { Relogio: 80, Nada: 90 } },
+    widgetPositions: { Relogio: { x: 10.2, y: 20 }, Nada: { x: 1, y: 1 } },
+  });
+  assert.equal(t.boxes.iconSize, 58);
+  assert.deepEqual(t.desktopSizes, { all: 120, elements: { Relogio: 80 } });
+  assert.deepEqual(t.widgetPositions, { Relogio: { x: 10, y: 20 } });
+  assert.equal(normalize({ boxes: { iconSize: 'enorme' } }).boxes.iconSize, 64);
+  assert.equal(normalize({ boxes: { iconSize: 4 } }).boxes.iconSize, 32);
+});

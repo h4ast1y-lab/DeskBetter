@@ -4,7 +4,7 @@
 // calendário se desfaz, a agenda entra por cima e o resto da tela escurece. Fechar faz o caminho de
 // volta, devolve a janela para o lugar dela e a tela fica como estava.
 import { rgba, isLight } from './lib/color.mjs';
-import { geometry, looks } from './widgets/palco.mjs';
+import { geometry, looks, overlap } from './widgets/palco.mjs';
 import * as V from './lib/agendaView.mjs';
 
 const EASE = {
@@ -883,7 +883,9 @@ async function mount(stage, { api, theme, day, holes, mine, onClosed }) {
   stage.stage.append(big);
   big.getBoundingClientRect();
   if (furado) {
-    furos.style.setProperty('--furos', holesMask(holeList, palco.panel));
+    // Furos só onde o cartão aberto vai cobrir: com o painel mudado de lugar ou de tamanho (aba
+    // Arrumar), um widget que ficasse fora do cartão apareceria por um furo na agenda aberta.
+    furos.style.setProperty('--furos', holesMask(holeList, overlap(palco.panel, palco.agenda.card)));
     furos.classList.add('furado');
     await painted(3, 40); // os furos já na tela antes de a janela subir
   } else {

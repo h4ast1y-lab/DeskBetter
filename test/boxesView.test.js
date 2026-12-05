@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { boxRows, deleteQuestion, newBoxName, previewBoxes, ICON_SIZES } = require('../ui/boxesView');
+const { boxRows, deleteQuestion, newBoxName, previewBoxes } = require('../ui/boxesView');
 const { boxesRow } = require('../src/desktop/layout');
 
 const state = {
@@ -41,14 +41,22 @@ test('prévia: caixas fechadas no topo, à direita, nas mesmas posições da ár
   assert.ok(pv.every((b) => b.height === 36 && b.radius === 18));
 });
 
-test('tamanhos de ícone do tema: Pequeno, Médio e Grande', () => {
-  assert.deepEqual(ICON_SIZES, [['pequeno', 'Pequeno'], ['medio', 'Médio'], ['grande', 'Grande']]);
-});
-
 const { boxSlots } = require('../src/desktop/layout');
 test('prévia: com muitas caixas, as mesmas posições e larguras da área de trabalho', () => {
   for (let n = 1; n <= 20; n++) {
     const s = { boxes: Array.from({ length: n }, (_, i) => ({ id: `b${i}`, name: `B${i}`, items: [] })) };
     assert.deepEqual(previewBoxes(s).map((b) => ({ x: b.x, y: b.y, width: b.width })), boxSlots(n), `${n} caixas`);
   }
+});
+
+const { boxSpecs } = require('../src/desktop/layout');
+test('prévia: caixas com tamanho próprio ficam onde e como ficam na área de trabalho', () => {
+  const sizes = { all: 110, elements: { 'caixa:b1': 70 } };
+  const pv = previewBoxes(state, sizes);
+  const real = boxSpecs(state.boxes.map((b) => ({ ...b, collapsed: true })), { origin: { x: 0, y: 0 }, scale: 1 }, 'medio', sizes);
+  for (const b of pv) {
+    const { rect, radius } = real[`caixa:${b.id}`];
+    assert.deepEqual({ x: b.x, y: b.y, width: b.width, height: b.height, radius: b.radius }, { ...rect, radius });
+  }
+  assert.deepEqual(pv.map((b) => b.scale), [1.1, 0.77, 1.1]);
 });

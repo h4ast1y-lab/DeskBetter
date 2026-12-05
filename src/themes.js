@@ -1,6 +1,7 @@
 // Guarda os temas como arquivos .json, um por tema, na pasta "themes" do app.
 const fs = require('fs');
 const path = require('path');
+const { normalizeSizes, normalizePositions, iconPixels, ICON } = require('./desktop/layout');
 
 const DIR = path.join(__dirname, '..', 'themes');
 const HOME = process.env.USERPROFILE || '';
@@ -25,7 +26,10 @@ function defaults() {
     colors: { accent: '#8b7cf6', glass: '#ffffff', glassAlpha: 70, text: '#1e1e2a', card: '#1c1c22', cardText: '#ffffff' },
     fonts: { text: 'Segoe UI Variable Display', clock: 'Consolas' },
     widgets: { Painel: true, Lateral: true, Relogio: true, Calendario: true, Saudacao: true, Galeria: true, Player: true },
-    boxes: { iconSize: 'medio' },
+    boxes: { iconSize: 'medio' }, // pixels (32 a 96) ou, nos temas antigos, 'pequeno', 'medio', 'grande'
+    // Aba Arrumar do editor: tamanho de cada widget e caixa (em %) e lugar de cada widget na tela.
+    desktopSizes: { all: 100, elements: {} },
+    widgetPositions: {},
     searchUrl: 'https://www.google.com',
     links: [
       { name: 'TikTok', url: 'https://www.tiktok.com' },
@@ -36,6 +40,11 @@ function defaults() {
     ],
     galleryFolder: path.join(HOME, 'Pictures'),
   };
+}
+
+// Tamanho dos ícones das caixas: um nome antigo ('medio'...) continua como está; o resto vira pixels válidos.
+function iconSizeOf(v = 'medio') {
+  return typeof v === 'string' && Object.hasOwn(ICON.presets, v) ? v : iconPixels(v);
 }
 
 // Completa um tema com os valores padrão que faltarem e migra temas do v1
@@ -54,7 +63,9 @@ function normalize(t) {
     colors: { ...d.colors, ...(t.colors || {}) },
     fonts: { ...d.fonts, ...(t.fonts || {}) },
     widgets,
-    boxes: { ...d.boxes, ...(t.boxes || {}) },
+    boxes: { ...d.boxes, ...(t.boxes || {}), iconSize: iconSizeOf(t.boxes?.iconSize) },
+    desktopSizes: normalizeSizes(t.desktopSizes),
+    widgetPositions: normalizePositions(t.widgetPositions),
   };
 }
 

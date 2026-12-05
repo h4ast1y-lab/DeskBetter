@@ -7,6 +7,7 @@ const state = {
   profile: { name: 'Você', photo: null },
 };
 const view = window.boxesView;
+const L = window.desktopLayout; // as mesmas contas de lugar e tamanho da área de trabalho
 
 // encodeURIComponent deixa ' ( ) passarem, e eles quebram um url('...') do CSS (pasta "O'Brien").
 const fileUrl = (p) => (p ? `vfile://local/${encodeURIComponent(p).replace(/['()]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}` : '');
@@ -45,14 +46,17 @@ async function init() {
   state.wallpapers = wp.items;
   state.themes = await api.themes.list();
   if (!state.themes.length) await createStarterThemes();
-  $('#fIconSize').innerHTML = view.ICON_SIZES.map(([v, label]) => `<option value="${v}">${label}</option>`).join('');
+  setupIconSize();
   bindProfile();
   setProfile(await api.profile.get());
   select(state.status.activeTheme && state.themes.some((t) => t.id === state.status.activeTheme)
     ? state.status.activeTheme : state.themes[0].id);
   renderPresets();
   bindForm();
-  new ResizeObserver(([e]) => $('#preview').style.setProperty('--s', e.contentRect.width / 1920)).observe($('#preview'));
+  bindArrange();
+  new ResizeObserver(([e]) => {
+    $('#preview').style.setProperty('--preview-scale', e.contentRect.width / L.REF.width);
+  }).observe($('#preview'));
   setInterval(renderClock, 15000);
   api.media.onChange(renderMedia);
   renderMedia(await api.media.now());
@@ -123,7 +127,7 @@ function fillForm() {
   $('#cCard').value = t.colors.card;
   $('#cCardText').value = t.colors.cardText;
   $('#fMode').value = t.rainmeter.mode;
-  $('#fIconSize').value = t.boxes?.iconSize || 'medio';
+  renderIconSize();
   renderLayouts();
   $('#btnDelete').disabled = !t.id;
   renderWallpapers();
@@ -167,7 +171,11 @@ function bindForm() {
   bind('#cCardText', (v) => (state.cur.colors.cardText = v));
   bind('#fMode', (v) => { state.cur.rainmeter.mode = v; renderToggles(); }, 'change');
   bind('#fLayout', (v) => (state.cur.rainmeter.layout = v), 'change');
-  bind('#fIconSize', (v) => (state.cur.boxes = { ...state.cur.boxes, iconSize: v }), 'change');
+  $('#fIconSize').addEventListener('input', (e) => {
+    state.cur.boxes = { ...state.cur.boxes, iconSize: e.target.valueAsNumber };
+    state.dirty = true;
+    renderIconSize();
+  });
 
   $('#btnGallery').addEventListener('click', async () => {
     const p = await api.pickFolder();
@@ -338,13 +346,14 @@ function showTab(name) {
   $$('#tabs button').forEach((x) => x.classList.toggle('on', x.dataset.tab === name));
   $$('.tab').forEach((x) => x.classList.toggle('on', x.dataset.tab === name));
   if (name === 'caixas') loadBoxes();
+  setArranging(name === 'arrumar');
 }
 
 function setBoxes(s) {
   if (!s) return;
   state.boxes = s;
   renderBoxes();
-  renderPreviewBoxes();
+  if (state.cur) renderLayoutPreview();
 }
 
 async function loadBoxes() {
@@ -401,9 +410,299 @@ async function openTab({ tab, action, boxId }) {
   else if (action === 'delete') askDeleteBox(boxId);
 }
 
-function renderPreviewBoxes() {
-  $('#pvBoxes').innerHTML = view.previewBoxes(state.boxes).map((b) => `
-    <div class="pv-box" style="left:calc(var(--s) * ${b.x}px);top:calc(var(--s) * ${b.y}px);width:calc(var(--s) * ${b.width}px);height:calc(var(--s) * ${b.height}px);border-radius:calc(var(--s) * ${b.radius}px)">${esc(b.name)}</div>`).join('');
+// ---------------- tamanho dos ícones (aba Caixas) ----------------
+// É do tema: pixels de 32 a 96, com marcas nos tamanhos de antes (Pequeno, Médio, Grande).
+const ICON_NAMES = { pequeno: 'Pequeno', medio: 'Médio', grande: 'Grande' };
+
+function setupIconSize() {
+  $('#fIconSize').min = L.ICON.min;
+  $('#fIconSize').max = L.ICON.max;
+  $('#iconMarks').innerHTML = Object.entries(L.ICON.presets)
+    .map(([k, px]) => `<option value="${px}" label="${ICON_NAMES[k]}"></option>`).join('');
+  // Uma linha de caixa no tamanho real, para ver o ícone e o nome como vão ficar.
+  $('#iconDemo').innerHTML = '<div class="cel"><img class="icone" src="desktop/img/lixeira.svg" alt=""><span class="nome">Lixeira</span></div>'
+    + '<div class="cel"><span class="icone letra">D</span><span class="nome">Documentos</span></div>'
+    + '<div class="cel"><span class="icone letra">P</span><span class="nome">Planilha de gastos de 2026</span></div>';
+}
+
+function renderIconSize() {
+  const cell = L.boxCell(state.cur.boxes?.iconSize);
+  const preset = Object.keys(L.ICON.presets).find((k) => L.ICON.presets[k] === cell.px);
+  $('#fIconSize').value = cell.px;
+  $('#fIconSizeOut').value = preset ? `${cell.px} px · ${ICON_NAMES[preset]}` : `${cell.px} px`;
+  const demo = $('#iconDemo').style;
+  demo.setProperty('--icone', `${cell.px}px`);
+  demo.setProperty('--cel-w', `${cell.w}px`);
+  demo.setProperty('--cel-h', `${cell.h}px`);
+}
+
+// ---------------- prévia: lugar e tamanho dos elementos; aba Arrumar ----------------
+// Os widgets e as caixas da prévia ficam onde e como ficam na área de trabalho (desktopLayout.js).
+// Na aba Arrumar a prévia vira o lugar de mexer neles: arrastar um widget muda o lugar dele, o círculo
+// do canto do selecionado muda o tamanho, e os controles da aba fazem o mesmo com precisão. Tudo vai
+// para o tema (desktopSizes e widgetPositions) e para a área de trabalho ao aplicá-lo.
+const arrange = { on: false, sel: '', drag: null };
+let shown = new Map(); // nome -> { x, y, w, h, scale, box, el }: o que está na prévia, em px de 1920 x 1080
+
+const isBoxName = (name) => name.startsWith('caixa:');
+const previewScale = () => $('#preview').clientWidth / L.REF.width || 0.3;
+const pxOf = (v) => `calc(var(--preview-scale) * ${v}px)`;
+
+function labelOf(name) {
+  if (!isBoxName(name)) return new Map(state.status.widgets).get(name) || name;
+  const box = state.boxes?.boxes.find((b) => `caixa:${b.id}` === name);
+  return `Caixa “${box?.name ?? ''}”`;
+}
+
+// Coloca um elemento da prévia no lugar (r: { x, y, w, h }, tela de referência). --s faz o conteúdo
+// dele crescer ou encolher junto (o CSS mede tudo em calc(var(--s) * ...)).
+function placePv(el, r, scale = 1) {
+  Object.assign(el.style, { left: pxOf(r.x), top: pxOf(r.y), width: pxOf(r.w), height: pxOf(r.h) });
+  el.style.setProperty('--s', `calc(var(--preview-scale) * ${scale})`);
+}
+
+function renderLayoutPreview() {
+  const t = state.cur;
+  const widgets = t.rainmeter.mode === 'none' ? t.widgets : null;
+  const cards = L.widgetBoxes(widgets, { links: t.links.length, sizes: t.desktopSizes, positions: t.widgetPositions });
+  shown = new Map();
+  for (const el of $$('.pv[data-w]')) {
+    const b = cards[el.dataset.w];
+    el.classList.toggle('off', !b);
+    if (!b) continue;
+    placePv(el, b, b.scale);
+    shown.set(el.dataset.w, { ...b, box: false, el });
+  }
+
+  // Caixas: as mesmas divs de antes são reaproveitadas (não perdem o foco ao mudar de tamanho).
+  const wrap = $('#pvBoxes');
+  const old = new Map([...wrap.children].map((el) => [el.dataset.ar, el]));
+  const els = view.previewBoxes(state.boxes, t.desktopSizes).map((b) => {
+    const name = `caixa:${b.id}`;
+    const el = old.get(name) || Object.assign(document.createElement('div'), { className: 'pv-box' });
+    const r = { x: b.x, y: b.y, w: b.width, h: b.height };
+    el.dataset.ar = name;
+    el.textContent = b.name;
+    placePv(el, r, b.scale);
+    el.style.borderRadius = pxOf(b.radius);
+    shown.set(name, { ...r, scale: b.scale, box: true, el });
+    return el;
+  });
+  if (els.length !== wrap.children.length || els.some((el, i) => wrap.children[i] !== el)) wrap.replaceChildren(...els);
+  renderArrange();
+}
+
+function renderArrange() {
+  const pv = $('#preview');
+  pv.classList.toggle('arranging', arrange.on);
+  if (arrange.sel && !shown.has(arrange.sel)) arrange.sel = '';
+  for (const el of $$('[data-ar]', pv)) {
+    const s = arrange.on && shown.get(el.dataset.ar);
+    el.tabIndex = s ? 0 : -1;
+    if (s) {
+      el.setAttribute('role', 'button');
+      el.setAttribute('aria-label', `${labelOf(el.dataset.ar)}, ${Math.round(s.scale * 100)}%`);
+      el.setAttribute('aria-pressed', String(el.dataset.ar === arrange.sel));
+    } else {
+      ['role', 'aria-label', 'aria-pressed'].forEach((a) => el.removeAttribute(a));
+    }
+  }
+
+  const sel = arrange.on ? shown.get(arrange.sel) : null;
+  const frame = $('#arFrame');
+  frame.hidden = !sel;
+  if (sel) {
+    placePv(frame, sel);
+    frame.classList.toggle('left', sel.box); // caixas crescem para a esquerda: o círculo fica lá
+    // O nome fica em cima do quadro, fora do elemento; sem espaço em cima, embaixo; perto da borda
+    // direita, alinhado pela direita.
+    const k = previewScale();
+    frame.classList.toggle('tag-below', sel.y * k < 24);
+    frame.classList.toggle('tag-right', (sel.x + sel.w) * k > $('#preview').clientWidth - 140 && sel.x * k > 140);
+    $('#arTag').textContent = `${labelOf(arrange.sel)} · ${Math.round(sel.scale * 100)}%`;
+  }
+  renderArrangeControls();
+}
+
+function renderArrangeControls() {
+  const t = state.cur;
+  const sizes = t.desktopSizes || {};
+  const all = L.percent(sizes.all);
+  const name = arrange.sel;
+  const sel = shown.get(name);
+  $('#arAll').value = all;
+  $('#arAllOut').value = `${all}%`;
+  $('#arName').textContent = sel ? labelOf(name) : 'Nada selecionado';
+  $('#arSize').disabled = !sel;
+  const own = sel ? L.elementPercent(sizes, name) : 100;
+  const real = sel ? Math.round(sel.scale * 100) : 100;
+  $('#arSize').value = own;
+  $('#arSizeOut').value = !sel ? '' : real === own ? `${own}%` : `${own}% · fica com ${real}%`;
+  $('#arReset').disabled = !sel || (!Object.hasOwn(sizes.elements || {}, name) && !Object.hasOwn(t.widgetPositions || {}, name));
+  const vitral = t.rainmeter.mode === 'none';
+  $('#arWhat').textContent = !sel
+    ? (vitral ? 'Clique num widget ou numa caixa, na prévia.' : 'Este tema usa um layout do Rainmeter: só as caixas aparecem. Clique numa caixa, na prévia.')
+    : sel.box ? 'As caixas ficam sempre na linha do topo: aqui muda só o tamanho.'
+    : `No ponto ${Math.round(sel.x)}, ${Math.round(sel.y)} da tela de 1920 × 1080.`;
+  $('#arResetPos').disabled = !Object.keys(t.widgetPositions || {}).length;
+  $('#arResetSizes').disabled = all === 100 && !Object.keys(sizes.elements || {}).length;
+}
+
+// Mudanças: vão para o tema (ainda não salvo) e a prévia se ajusta na hora.
+function arranged() {
+  state.dirty = true;
+  renderLayoutPreview();
+}
+
+function sizesOf() {
+  const s = (state.cur.desktopSizes ??= { all: 100, elements: {} });
+  s.elements ??= {};
+  return s;
+}
+
+function setElementSize(name, value) {
+  const s = sizesOf();
+  const v = L.percent(value);
+  if (v === L.elementPercent(s, name)) return;
+  if (v === 100) delete s.elements[name];
+  else s.elements[name] = v;
+  arranged();
+}
+
+function setAllSize(value) {
+  const s = sizesOf();
+  if (L.percent(value) === L.percent(s.all)) return;
+  s.all = L.percent(value);
+  arranged();
+}
+
+// Novo lugar de um widget, sempre inteiro na tela. No lugar padrão, nem fica guardado.
+function setPosition(name, x, y) {
+  const b = shown.get(name);
+  if (!b || b.box) return;
+  const p = L.fitPosition({ x, y }, b.w, b.h);
+  if (p.x === b.x && p.y === b.y) return;
+  const positions = (state.cur.widgetPositions ??= {});
+  if (p.x === L.CARDS[name].x && p.y === L.CARDS[name].y) delete positions[name];
+  else positions[name] = p;
+  arranged();
+}
+
+function resetElement(name) {
+  if (!name) return;
+  delete sizesOf().elements[name];
+  if (state.cur.widgetPositions) delete state.cur.widgetPositions[name];
+  arranged();
+}
+
+function selectElement(name) {
+  arrange.sel = name;
+  renderArrange();
+  if (name) shown.get(name)?.el.focus({ preventScroll: true });
+}
+
+function setArranging(on) {
+  if (arrange.on === on) return;
+  arrange.on = on;
+  if (!on) endDrag();
+  if (state.cur) renderArrange();
+}
+
+function showGuides(g) {
+  for (const axis of ['x', 'y']) {
+    const el = $(axis === 'x' ? '#arGuideX' : '#arGuideY');
+    const at = g?.[axis];
+    el.hidden = at == null;
+    if (at != null) el.style[axis === 'x' ? 'left' : 'top'] = pxOf(at);
+  }
+}
+
+function endDrag() {
+  const d = arrange.drag;
+  if (!d) return;
+  arrange.drag = null;
+  const pv = $('#preview');
+  pv.classList.remove('dragging', 'sizing', 'left');
+  showGuides(null);
+  if (pv.hasPointerCapture(d.id)) pv.releasePointerCapture(d.id);
+}
+
+function bindArrange() {
+  const pv = $('#preview');
+  for (const id of ['#arAll', '#arSize']) {
+    $(id).min = L.SIZE.min;
+    $(id).max = L.SIZE.max;
+  }
+  $('#arAll').addEventListener('input', (e) => setAllSize(e.target.valueAsNumber));
+  $('#arSize').addEventListener('input', (e) => { if (arrange.sel) setElementSize(arrange.sel, e.target.valueAsNumber); });
+  $('#arReset').addEventListener('click', () => resetElement(arrange.sel));
+  $('#arResetPos').addEventListener('click', () => { state.cur.widgetPositions = {}; arranged(); });
+  $('#arResetSizes').addEventListener('click', () => { state.cur.desktopSizes = { all: 100, elements: {} }; arranged(); });
+
+  pv.addEventListener('pointerdown', (e) => {
+    if (!arrange.on || e.button !== 0 || arrange.drag) return;
+    const handle = e.target.closest('#arHandle');
+    const el = handle ? null : e.target.closest('[data-ar]:not(.off)');
+    const name = handle ? arrange.sel : el?.dataset.ar || '';
+    const s = shown.get(name);
+    if (!handle) selectElement(name);
+    if (!s || (!handle && s.box)) return; // caixa: só seleciona (o lugar dela é automático)
+    e.preventDefault();
+    pv.setPointerCapture(e.pointerId);
+    arrange.drag = {
+      kind: handle ? 'size' : 'move', name, id: e.pointerId, x0: e.clientX, y0: e.clientY, theme: state.cur,
+      from: { x: s.x, y: s.y, w: s.w, h: s.h }, start: L.elementPercent(state.cur.desktopSizes, name), moved: false,
+    };
+    if (handle) pv.classList.add('sizing', ...(s.box ? ['left'] : []));
+  });
+
+  pv.addEventListener('pointermove', (e) => {
+    const d = arrange.drag;
+    if (!d || e.pointerId !== d.id) return;
+    if (d.theme !== state.cur || !shown.has(d.name)) return endDrag();
+    const k = previewScale();
+    const dx = (e.clientX - d.x0) / k;
+    const dy = (e.clientY - d.y0) / k;
+    const { w, h } = d.from;
+    if (d.kind === 'size') {
+      // O canto acompanha o ponteiro: a escala que mais aproxima o canto de onde ele está.
+      const along = (shown.get(d.name).box ? -dx : dx) * w + dy * h;
+      setElementSize(d.name, d.start * (1 + along / (w * w + h * h)));
+      return;
+    }
+    if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 3) return; // clique, não arraste
+    d.moved = true;
+    pv.classList.add('dragging');
+    let target = { x: d.from.x + dx, y: d.from.y + dy, guides: null };
+    if (!e.altKey) {
+      const others = [...shown].filter(([n, o]) => n !== d.name && !o.box).map(([, o]) => o);
+      target = L.snap({ ...target, w, h }, others, Math.max(8, 6 / k));
+    }
+    setPosition(d.name, target.x, target.y);
+    showGuides(target.guides);
+  });
+  const stop = (e) => { if (e.pointerId === arrange.drag?.id) endDrag(); };
+  pv.addEventListener('pointerup', stop);
+  pv.addEventListener('pointercancel', stop);
+  pv.addEventListener('lostpointercapture', stop);
+
+  pv.addEventListener('focusin', (e) => {
+    const name = e.target.closest?.('[data-ar]')?.dataset.ar;
+    if (arrange.on && name && name !== arrange.sel) selectElement(name);
+  });
+  pv.addEventListener('keydown', (e) => {
+    const name = e.target.closest?.('[data-ar]')?.dataset.ar;
+    const s = arrange.on && shown.get(name);
+    if (!s) return;
+    const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    const step = e.shiftKey ? 25 : 5;
+    if (dirs[e.key] && !s.box) setPosition(name, s.x + dirs[e.key][0] * step, s.y + dirs[e.key][1] * step);
+    else if (e.key === '+' || e.key === '=') setElementSize(name, L.elementPercent(state.cur.desktopSizes, name) + 5);
+    else if (e.key === '-' || e.key === '_') setElementSize(name, L.elementPercent(state.cur.desktopSizes, name) - 5);
+    else if (e.key === 'Escape') { selectElement(''); e.target.blur(); }
+    else return;
+    e.preventDefault();
+  });
 }
 
 // ---------------- perfil ----------------
@@ -594,10 +893,8 @@ function renderPreview() {
   document.documentElement.style.setProperty('--accent', c.accent);
   $('#pvBg').style.backgroundImage = t.wallpaper?.preview ? `url('${fileUrl(t.wallpaper.preview)}')` : '';
 
-  const vitral = t.rainmeter.mode === 'none';
-  $$('.pv').forEach((el) => el.classList.toggle('off', !vitral || t.widgets[el.dataset.w] === false));
   $('#pvSide').innerHTML = '<i class="search"></i>' + t.links.map((l) => `<i style="${bgImage(favicon(l.url))}"></i>`).join('');
-  renderPreviewBoxes();
+  renderLayoutPreview();
   $('#pvName').textContent = state.profile.name;
   fillAvatar($('#pvInitial'), state.profile);
   renderClock();

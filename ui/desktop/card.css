@@ -81,14 +81,14 @@ button {
    deixa os cliques passarem; quem recebe o mouse é a janela do acrílico, logo abaixo, e ela acende o
    cartão com a classe "hover". */
 .calendario-alvo { cursor: pointer; }
-.calendario.hover .barra { left: 105px; width: 90px; background: var(--accent); }
+.palco-mini.hover .barra { left: 105px; width: 90px; background: var(--accent); }
 .calendario .abrir {
   position: absolute; right: 18px; top: 20px; width: 26px; height: 26px; display: grid; place-items: center;
   border-radius: 50%; color: var(--card-text-soft); opacity: 0; transform: scale(.7);
   transition: opacity .2s ease, transform .25s cubic-bezier(.16, 1, .3, 1);
 }
 .calendario .abrir svg { width: 15px; height: 15px; }
-.calendario.hover .abrir { opacity: 1; transform: scale(1); }
+.palco-mini.hover .abrir { opacity: 1; transform: scale(1); }
 /* Dia com tarefas, lembretes ou notas. */
 .calendario .grade span.tem { position: relative; }
 .calendario .grade span.tem::after {
@@ -108,6 +108,7 @@ button {
 .palco { position: absolute; width: 1920px; height: 1080px; pointer-events: none; }
 .palco-painel, .palco-cal, .palco-mini { position: absolute; }
 .palco-mini { pointer-events: none; }
+.palco-mini-conteudo { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 body.agenda-aberta .palco-dim, body.agenda-aberta .palco-painel, body.agenda-aberta .palco-cal { pointer-events: auto; }
 /* Cada peça na sua própria camada, sempre: na hora em que uma animação começa ou termina, o Chromium
    não remonta as camadas (era isso que fazia um pedaço da tela sumir por um quadro). */
@@ -199,8 +200,10 @@ body.agenda-aberta .palco-dim, body.agenda-aberta .palco-painel, body.agenda-abe
 .caixa .barra .seta svg { width: 16px; height: 16px; transition: transform .2s ease; }
 .caixa.fechada .barra .seta svg { transform: rotate(-90deg); }
 .caixa .barra:hover { background: var(--chip); }
+/* A barra de rolagem (4 px) fica sempre reservada: com ou sem ela, cabem as mesmas colunas que
+   layout.js conta (10 px à esquerda, 2 px + 4 px da barra à direita). */
 .caixa .grade {
-  flex: 1; min-height: 0; overflow-y: auto; padding: 10px 6px 10px 10px;
+  flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding: 10px 2px 10px 10px;
   display: grid; grid-template-columns: repeat(auto-fill, var(--cel-w)); grid-auto-rows: var(--cel-h);
   justify-content: center; align-content: start;
   border-top: 1px solid var(--chip);
@@ -211,6 +214,12 @@ body.agenda-aberta .palco-dim, body.agenda-aberta .palco-painel, body.agenda-abe
 .caixa .item.sel { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
 .caixa .item.arrastando { opacity: .4; }
 .caixa .icone { width: var(--icone); height: var(--icone); object-fit: contain; flex: none; }
+/* No lugar do ícone enquanto ele não chega (ou se o Windows não tiver um): a inicial do nome. */
+.caixa .icone-letra {
+  display: grid; place-items: center; border-radius: 24%;
+  background: var(--chip); box-shadow: inset 0 0 0 1px var(--chip);
+  font-size: calc(var(--icone) * .44); font-weight: 700; line-height: 1; color: var(--text);
+}
 .caixa .rotulo {
   margin-top: 4px; width: calc(var(--cel-w) - 8px);
   font-size: 12px; font-weight: 500; line-height: 15px; text-align: center; word-break: break-word;

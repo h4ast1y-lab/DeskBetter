@@ -29,14 +29,17 @@
       <section class="preview-wrap">
         <div class="preview" id="preview">
           <div class="pv-bg" id="pvBg"></div>
-          <div class="pv pv-panel" data-w="Painel"></div>
-          <div class="pv pv-side" data-w="Lateral" id="pvSide"></div>
-          <div class="pv pv-clock" data-w="Relogio"><b id="pvTime">00:00</b><span id="pvDate"></span></div>
-          <div class="pv pv-cal" data-w="Calendario"><b id="pvMonth"></b><i></i><pre id="pvDays"></pre></div>
-          <div class="pv pv-hi" data-w="Saudacao"><span class="pill"><em id="pvName"></em><u id="pvInitial"></u></span><b id="pvHi"></b></div>
-          <div class="pv pv-gal" data-w="Galeria"><i></i><i></i><i></i><i></i></div>
-          <div class="pv pv-player" data-w="Player"><i class="disc"></i><b id="pvTrack">Nada tocando</b><span id="pvArtist"></span></div>
+          <div class="pv pv-panel" data-w="Painel" data-ar="Painel"></div>
+          <div class="pv pv-side" data-w="Lateral" data-ar="Lateral" id="pvSide"></div>
+          <div class="pv pv-clock" data-w="Relogio" data-ar="Relogio"><b id="pvTime">00:00</b><span id="pvDate"></span></div>
+          <div class="pv pv-cal" data-w="Calendario" data-ar="Calendario"><b id="pvMonth"></b><i></i><pre id="pvDays"></pre></div>
+          <div class="pv pv-hi" data-w="Saudacao" data-ar="Saudacao"><span class="pill"><em id="pvName"></em><u id="pvInitial"></u></span><b id="pvHi"></b></div>
+          <div class="pv pv-gal" data-w="Galeria" data-ar="Galeria"><i></i><i></i><i></i><i></i></div>
+          <div class="pv pv-player" data-w="Player" data-ar="Player"><i class="disc"></i><b id="pvTrack">Nada tocando</b><span id="pvArtist"></span></div>
           <div class="pv-boxes" id="pvBoxes"></div>
+          <div class="ar-guide x" id="arGuideX" hidden></div>
+          <div class="ar-guide y" id="arGuideY" hidden></div>
+          <div class="ar-frame" id="arFrame" hidden><span class="ar-tag" id="arTag"></span><span class="ar-handle" id="arHandle" title="Arraste para mudar o tamanho"></span></div>
         </div>
       </section>
 
@@ -48,6 +51,7 @@
           <button data-tab="widgets">Widgets</button>
           <button data-tab="atalhos">Atalhos</button>
           <button data-tab="caixas">Caixas</button>
+          <button data-tab="arrumar">Arrumar</button>
           <button data-tab="perfil">Perfil</button>
         </nav>
 
@@ -106,12 +110,48 @@
         </div>
 
         <div class="tab" data-tab="caixas">
-          <div class="row between">
-            <p class="hint">As caixas valem para todos os temas e mudam na hora. Apagar uma caixa nunca apaga arquivos. O tamanho dos ícones é do tema e muda ao aplicá-lo.</p>
-            <label class="inline">Tamanho dos ícones neste tema<select id="fIconSize"></select></label>
+          <p class="hint">As caixas valem para todos os temas e mudam na hora. Apagar uma caixa nunca apaga arquivos.</p>
+          <div class="box-icons">
+            <div class="box-icons-ctl">
+              <label class="range">
+                <span class="range-head">Tamanho dos ícones neste tema <output id="fIconSizeOut" for="fIconSize"></output></span>
+                <input type="range" id="fIconSize" step="1" list="iconMarks" aria-describedby="iconSizeHint">
+              </label>
+              <datalist id="iconMarks"></datalist>
+              <p class="hint" id="iconSizeHint">É do tema: muda nas caixas ao aplicá-lo.</p>
+            </div>
+            <div class="box-icons-demo" id="iconDemo" aria-hidden="true"></div>
           </div>
           <div class="list" id="boxList"></div>
           <button class="btn ghost" id="btnAddBox">+ Nova caixa</button>
+        </div>
+
+        <div class="tab" data-tab="arrumar">
+          <div class="arrange">
+            <section class="ar-card" id="arSelected">
+              <div class="ar-head">
+                <b id="arName">Nada selecionado</b>
+                <button class="btn ghost small" id="arReset" title="Tamanho e lugar padrão deste elemento">Voltar ao padrão</button>
+              </div>
+              <label class="range">
+                <span class="range-head">Tamanho <output id="arSizeOut" for="arSize"></output></span>
+                <input type="range" id="arSize" step="1" aria-describedby="arWhat">
+              </label>
+              <p class="hint" id="arWhat">Clique num widget ou numa caixa, na prévia.</p>
+            </section>
+            <section class="ar-card">
+              <div class="ar-head"><b>Tudo</b></div>
+              <label class="range">
+                <span class="range-head">Tamanho de todos os elementos <output id="arAllOut" for="arAll"></output></span>
+                <input type="range" id="arAll" step="1">
+              </label>
+              <div class="row">
+                <button class="btn ghost small" id="arResetPos">Lugares originais</button>
+                <button class="btn ghost small" id="arResetSizes">Tamanhos originais</button>
+              </div>
+            </section>
+          </div>
+          <p class="hint ar-help" id="arHelp">Na prévia, arraste um widget para mudar o lugar dele e o círculo do canto para mudar o tamanho. Ele encaixa nas bordas e no meio dos outros (segure Alt para soltar). Com um elemento selecionado, as setas movem (Shift: mais longe) e + e − mudam o tamanho. As caixas ficam sempre no topo: só o tamanho muda. Use <strong>Aplicar tema</strong> para levar para a área de trabalho.</p>
         </div>
 
         <div class="tab" data-tab="perfil">
@@ -155,6 +195,7 @@
     </main>
   </div>
 
+  <script src="desktopLayout.js"></script>
   <script src="boxesView.js"></script>
   <script src="app.js"></script>
 </body>
