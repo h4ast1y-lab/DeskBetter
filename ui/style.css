@@ -172,6 +172,23 @@ body { background: var(--bg); overflow: hidden; font-size: 13.5px; }
 .ar-guide.x { top: 0; bottom: 0; width: 1px; }
 .ar-guide.y { left: 0; right: 0; height: 1px; }
 
+/* Painel do sistema na prévia (aba Arrumar, "Outras telas"). */
+.pv-sis[hidden] { display: none; }
+.pv-sis-painel {
+  position: absolute; border-radius: calc(var(--s) * 38px); background: var(--pv-glass); border: 1px solid var(--pv-glass-border);
+  color: var(--pv-text); padding: calc(var(--s) * 34px) calc(var(--s) * 36px);
+}
+.pv-sis-painel b { font-size: calc(var(--s) * 30px); font-weight: 800; }
+.pv-blk {
+  position: absolute; border-radius: calc(var(--preview-scale) * 22px); background: var(--pv-card); color: var(--pv-card-text);
+  display: grid; place-content: center; justify-items: center; gap: 4px; overflow: hidden;
+  font-size: 11px; font-weight: 700; text-align: center; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06);
+}
+.pv-blk i { width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--pv-accent); border-right-color: transparent; }
+.pv-blk.midia { background: var(--pv-card) center/cover no-repeat; }
+.pv-blk.midia img, .pv-blk.midia video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pv-blk.midia span { position: relative; padding: 1px 6px; border-radius: 5px; background: rgba(0, 0, 0, .45); color: #fff; }
+
 /* ---------- editor ---------- */
 .editor { padding: 6px 22px 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); flex: none; overflow-x: auto; scrollbar-width: none; }
@@ -266,6 +283,16 @@ select option { background: #1f1e2a; }
 .ar-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; }
 .ar-head b { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ar-help { margin: 12px 0 0; max-width: 900px; font-size: 12px; line-height: 1.5; }
+.ar-target { display: inline-flex; gap: 4px; padding: 3px; margin-bottom: 12px; border-radius: 10px; background: var(--surface); }
+.ar-target button { border: 0; border-radius: 8px; padding: 6px 14px; background: none; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
+.ar-target button.on { background: var(--accent); color: #fff; }
+.tab[data-tab="arrumar"]:not(.telas) .ar-sis, .tab[data-tab="arrumar"].telas .ar-main, .tab[data-tab="arrumar"].telas .ar-help { display: none; }
+.screen-media { display: flex; gap: 14px; align-items: center; max-width: 620px; padding: 12px; border-radius: 11px; background: var(--surface); }
+.screen-media-pv { width: 160px; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; flex: none; background: rgba(255, 255, 255, .06); position: relative; }
+.screen-media-pv img, .screen-media-pv video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.screen-media-info { min-width: 0; display: grid; gap: 6px; }
+.screen-media-info b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.screen-media-info .hint { margin: 0; font-size: 12px; }
 .range input:disabled { opacity: .45; }
 .presets { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
 .presets button {

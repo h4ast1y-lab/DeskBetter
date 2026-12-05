@@ -35,7 +35,7 @@ test('telas extras: "nada" tira a tela; tamanho e lugar do painel valem também'
 
 test('configuração das telas: valores estranhos somem, blocos ligados por padrão', () => {
   const s = L.normalizeScreens({ blocks: { gpu: false, xyz: true }, byDisplay: { 2: 'nada', 3: 'foo', '../x': 'nada' } });
-  assert.deepEqual(s, { blocks: { cpu: true, gpu: false, ram: true, disco: true, rede: true }, byDisplay: { 2: 'nada' } });
+  assert.deepEqual(s, { blocks: { cpu: true, gpu: false, ram: true, disco: true, midia: false, rede: true }, byDisplay: { 2: 'nada' }, grid: {}, media: null });
   assert.equal(L.screenMode(s, 2), 'nada');
   assert.equal(L.screenMode(s, 9), 'sistema');
   assert.deepEqual(themes.normalize({}).screens.byDisplay, {});
@@ -54,4 +54,28 @@ test('nvidia-smi: nome, uso, temperatura e memória', () => {
   assert.deepEqual(g, { name: 'NVIDIA GeForce RTX 3060', util: 37, temp: 54, vramUsed: 2048 * 1048576, vramTotal: 12288 * 1048576 });
   assert.equal(parseNvidia('GPU X, [N/A], , 10, 20')[0].temp, null);
   assert.deepEqual(parseNvidia(''), []);
+});
+
+test('blocos do painel: padrão com e sem mídia, e o que o usuário arrumou', () => {
+  const B = L.SYS.board;
+  const semMidia = L.systemBlocks({ blocks: { midia: true } }); // ligada, mas sem arquivo: não aparece
+  assert.equal(semMidia.midia, undefined);
+  assert.equal(semMidia.disco.w, 560 + 16 + 470);
+  const com = L.systemBlocks({ blocks: { midia: true }, media: 'C:\\gif\\a.gif' });
+  assert.deepEqual(com.midia, { x: 576, y: 346, w: 470, h: 250 });
+  assert.equal(com.disco.w, 560);
+  for (const r of Object.values(com)) {
+    assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.w <= B.w && r.y + r.h <= B.h);
+  }
+  // Bloco movido para fora e pequeno demais: volta para dentro, com o mínimo.
+  const s = L.normalizeScreens({ grid: { cpu: { x: 5000, y: -20, w: 10, h: 10 }, xyz: { x: 0, y: 0, w: 1, h: 1 } } });
+  assert.deepEqual(s.grid, { cpu: { x: B.w - L.SYS.min.w, y: 0, w: L.SYS.min.w, h: L.SYS.min.h } });
+  assert.deepEqual(L.systemBlocks(s).cpu, s.grid.cpu);
+  // Mídia começa desligada; blocos desligados somem.
+  assert.equal(L.normalizeScreens({}).blocks.midia, false);
+  assert.equal(L.systemBlocks({ blocks: { rede: false } }).rede, undefined);
+  // As telas extras recebem a organização.
+  const out = L.screenCards(displays, 1, { blocks: { midia: true }, media: 'x.mp4' });
+  assert.equal(out['tela:2'].screen.grid.midia.w, 470);
+  assert.equal(out['tela:2'].screen.media, 'x.mp4');
 });

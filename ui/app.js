@@ -54,6 +54,7 @@ async function init() {
   renderPresets();
   bindForm();
   bindArrange();
+  bindScreens();
   new ResizeObserver(([e]) => {
     $('#preview').style.setProperty('--preview-scale', e.contentRect.width / L.REF.width);
   }).observe($('#preview'));
@@ -312,7 +313,17 @@ function renderToggles() {
 }
 
 // ---------------- telas (outros monitores) ----------------
-const SCREEN_BLOCKS = [['cpu', 'Processador'], ['gpu', 'Placa de vídeo'], ['ram', 'Memória RAM'], ['disco', 'Armazenamento'], ['rede', 'Rede']];
+const SCREEN_BLOCKS = [['cpu', 'Processador'], ['gpu', 'Placa de vídeo'], ['ram', 'Memória RAM'], ['disco', 'Armazenamento'], ['midia', 'GIF ou vídeo'], ['rede', 'Rede']];
+const isVideo = (p) => /\.(mp4|m4v|webm)$/i.test(p || '');
+const baseName = (p) => String(p || '').split(/[\\/]/).pop();
+
+// Miniatura do GIF ou vídeo (aba Telas e prévia da aba Arrumar).
+function mediaEl(p) {
+  const el = document.createElement(isVideo(p) ? 'video' : 'img');
+  if (isVideo(p)) Object.assign(el, { muted: true, loop: true, autoplay: true, playsInline: true });
+  el.src = fileUrl(p);
+  return el;
+}
 const SCREEN_MODES = [['sistema', 'Painel do sistema'], ['nada', 'Nada (só o papel de parede)']];
 
 async function renderScreens() {
@@ -335,7 +346,51 @@ async function renderScreens() {
   }));
   $('#screenBlocks').innerHTML = SCREEN_BLOCKS.map(([k, label]) => `
     <label class="toggle">${label}<input type="checkbox" data-k="${k}" ${t.screens.blocks[k] !== false ? 'checked' : ''}></label>`).join('');
-  $$('#screenBlocks input').forEach((c) => c.addEventListener('change', () => { t.screens.blocks[c.dataset.k] = c.checked; changed(); }));
+  $$('#screenBlocks input').forEach((c) => c.addEventListener('change', async () => {
+    t.screens.blocks[c.dataset.k] = c.checked;
+    changed();
+    // Ligou a mídia sem arquivo: já abre a escolha.
+    if (c.dataset.k === 'midia' && c.checked && !t.screens.media) await pickScreenMedia();
+  }));
+  renderScreenMedia();
+}
+
+function renderScreenMedia() {
+  const m = state.cur?.screens?.media;
+  $('#smName').textContent = m ? baseName(m) : 'Nenhum escolhido';
+  $('#smName').title = m || '';
+  $('#smRemove').disabled = !m;
+  $('#smPreview').replaceChildren(...(m ? [mediaEl(m)] : []));
+}
+
+async function pickScreenMedia() {
+  const t = state.cur;
+  const r = await api.pickScreenMedia();
+  if (!r || state.cur !== t) return;
+  t.screens = L.normalizeScreens(t.screens);
+  t.screens.media = r.path;
+  t.screens.blocks.midia = true;
+  changed();
+  renderScreens();
+}
+
+function bindScreens() {
+  $('#smPick').addEventListener('click', pickScreenMedia);
+  $('#smRemove').addEventListener('click', () => {
+    const t = state.cur;
+    t.screens = L.normalizeScreens(t.screens);
+    t.screens.media = null;
+    t.screens.blocks.midia = false;
+    changed();
+    renderScreens();
+  });
+  $('#smArrange').addEventListener('click', () => { setTarget('telas'); showTab('arrumar'); });
+  $$('#arTarget button').forEach((b) => b.addEventListener('click', () => setTarget(b.dataset.t)));
+  $('#arsReset').addEventListener('click', () => resetBlock(arrange.sel));
+  $('#arsResetAll').addEventListener('click', () => {
+    state.cur.screens = { ...L.normalizeScreens(state.cur.screens), grid: {} };
+    arranged();
+  });
 }
 
 function moveBtns(i) {
@@ -484,14 +539,17 @@ function renderIconSize() {
 // Na aba Arrumar a prévia vira o lugar de mexer neles: arrastar um widget muda o lugar dele, o círculo
 // do canto do selecionado muda o tamanho, e os controles da aba fazem o mesmo com precisão. Tudo vai
 // para o tema (desktopSizes e widgetPositions) e para a área de trabalho ao aplicá-lo.
-const arrange = { on: false, sel: '', drag: null };
+const arrange = { on: false, sel: '', drag: null, target: 'principal', sys: null };
 let shown = new Map(); // nome -> { x, y, w, h, scale, box, el }: o que está na prévia, em px de 1920 x 1080
 
 const isBoxName = (name) => name.startsWith('caixa:');
 const previewScale = () => $('#preview').clientWidth / L.REF.width || 0.3;
 const pxOf = (v) => `calc(var(--preview-scale) * ${v}px)`;
 
+const isBlockName = (name) => name.startsWith('sis:');
+
 function labelOf(name) {
+  if (isBlockName(name)) return new Map(SCREEN_BLOCKS).get(name.slice(4)) || name;
   if (!isBoxName(name)) return new Map(state.status.widgets).get(name) || name;
   const box = state.boxes?.boxes.find((b) => `caixa:${b.id}` === name);
   return `Caixa “${box?.name ?? ''}”`;
@@ -504,8 +562,63 @@ function placePv(el, r, scale = 1) {
   el.style.setProperty('--s', `calc(var(--preview-scale) * ${scale})`);
 }
 
+// Qual tela a aba Arrumar mostra: a principal (widgets e caixas) ou as outras (painel do sistema).
+function setTarget(target) {
+  if (arrange.target === target) return;
+  arrange.target = target;
+  arrange.sel = '';
+  endDrag();
+  $$('#arTarget button').forEach((b) => b.classList.toggle('on', b.dataset.t === target));
+  $('.tab[data-tab="arrumar"]').classList.toggle('telas', target === 'telas');
+  if (state.cur) renderLayoutPreview();
+}
+
+const screenMode = () => arrange.on && arrange.target === 'telas';
+
+// Painel do sistema na prévia: o painel de vidro e os blocos, no lugar e tamanho de cada um.
+function renderScreenPreview() {
+  const t = state.cur;
+  const cfg = L.normalizeScreens(t.screens);
+  const grid = L.systemBlocks(cfg);
+  const pb = L.cardBox('Painel', { links: t.links.length, sizes: t.desktopSizes, positions: t.widgetPositions });
+  const k = pb.scale;
+  const B = L.SYS.board;
+  arrange.sys = { pb, k };
+  for (const el of $$('.pv[data-w]')) el.classList.add('off');
+  $('#pvBoxes').hidden = true;
+  $('#pvSis').hidden = false;
+  placePv($('#pvSisPanel'), pb, k);
+  shown = new Map();
+  const wrap = $('#pvSis');
+  const old = new Map($$('.pv-blk', wrap).map((el) => [el.dataset.ar, el]));
+  for (const [key, g] of Object.entries(grid)) {
+    const name = `sis:${key}`;
+    let el = old.get(name);
+    old.delete(name);
+    const media = key === 'midia' ? cfg.media : null;
+    if (!el || el.dataset.media !== (media || '')) {
+      el?.remove();
+      el = Object.assign(document.createElement('div'), { className: `pv-blk ${key}` });
+      el.dataset.ar = name;
+      el.dataset.media = media || '';
+      if (media) el.append(mediaEl(media));
+      else el.append(document.createElement('i'));
+      el.append(Object.assign(document.createElement('span'), { textContent: labelOf(name) }));
+      wrap.append(el);
+    }
+    const r = { x: pb.x + (B.x + g.x) * k, y: pb.y + (B.y + g.y) * k, w: g.w * k, h: g.h * k };
+    placePv(el, r);
+    shown.set(name, { ...r, scale: 1, box: false, block: true, bd: g, el });
+  }
+  for (const el of old.values()) el.remove();
+  renderArrange();
+}
+
 function renderLayoutPreview() {
   const t = state.cur;
+  if (screenMode()) return renderScreenPreview();
+  $('#pvSis').hidden = true;
+  $('#pvBoxes').hidden = false;
   const widgets = t.rainmeter.mode === 'none' ? t.widgets : null;
   const cards = L.widgetBoxes(widgets, { links: t.links.length, sizes: t.desktopSizes, positions: t.widgetPositions });
   shown = new Map();
@@ -544,7 +657,7 @@ function renderArrange() {
     el.tabIndex = s ? 0 : -1;
     if (s) {
       el.setAttribute('role', 'button');
-      el.setAttribute('aria-label', `${labelOf(el.dataset.ar)}, ${Math.round(s.scale * 100)}%`);
+      el.setAttribute('aria-label', s.block ? labelOf(el.dataset.ar) : `${labelOf(el.dataset.ar)}, ${Math.round(s.scale * 100)}%`);
       el.setAttribute('aria-pressed', String(el.dataset.ar === arrange.sel));
     } else {
       ['role', 'aria-label', 'aria-pressed'].forEach((a) => el.removeAttribute(a));
@@ -562,13 +675,25 @@ function renderArrange() {
     const k = previewScale();
     frame.classList.toggle('tag-below', sel.y * k < 24);
     frame.classList.toggle('tag-right', (sel.x + sel.w) * k > $('#preview').clientWidth - 140 && sel.x * k > 140);
-    $('#arTag').textContent = `${labelOf(arrange.sel)} · ${Math.round(sel.scale * 100)}%`;
+    $('#arTag').textContent = sel.block
+      ? `${labelOf(arrange.sel)} · ${sel.bd.w} × ${sel.bd.h}`
+      : `${labelOf(arrange.sel)} · ${Math.round(sel.scale * 100)}%`;
   }
   renderArrangeControls();
 }
 
 function renderArrangeControls() {
   const t = state.cur;
+  if (screenMode()) {
+    const sel = shown.get(arrange.sel);
+    $('#arsName').textContent = sel ? labelOf(arrange.sel) : 'Nada selecionado';
+    $('#arsReset').disabled = !sel || !Object.hasOwn(L.normalizeScreens(t.screens).grid, arrange.sel.slice(4));
+    $('#arsWhat').textContent = sel
+      ? `${sel.bd.w} × ${sel.bd.h}, no ponto ${sel.bd.x}, ${sel.bd.y} do painel. Arraste para mover; o círculo do canto muda o tamanho.`
+      : 'Clique num bloco do painel do sistema, na prévia.';
+    $('#arsResetAll').disabled = !Object.keys(L.normalizeScreens(t.screens).grid).length;
+    return;
+  }
   const sizes = t.desktopSizes || {};
   const all = L.percent(sizes.all);
   const name = arrange.sel;
@@ -631,6 +756,26 @@ function setPosition(name, x, y) {
   arranged();
 }
 
+// Lugar e tamanho de um bloco do painel do sistema (r em unidades do painel, 1620 x 750).
+function setBlock(name, r) {
+  const t = state.cur;
+  const key = name.slice(4);
+  t.screens = L.normalizeScreens(t.screens);
+  const next = L.fitBlock(r);
+  const cur = shown.get(name)?.bd;
+  if (cur && ['x', 'y', 'w', 'h'].every((p) => cur[p] === next[p])) return;
+  t.screens.grid[key] = next;
+  arranged();
+}
+
+function resetBlock(name) {
+  if (!name) return;
+  const t = state.cur;
+  t.screens = L.normalizeScreens(t.screens);
+  delete t.screens.grid[name.slice(4)];
+  arranged();
+}
+
 function resetElement(name) {
   if (!name) return;
   delete sizesOf().elements[name];
@@ -648,7 +793,7 @@ function setArranging(on) {
   if (arrange.on === on) return;
   arrange.on = on;
   if (!on) endDrag();
-  if (state.cur) renderArrange();
+  if (state.cur) (arrange.target === 'telas' ? renderLayoutPreview() : renderArrange());
 }
 
 function showGuides(g) {
@@ -694,7 +839,7 @@ function bindArrange() {
     pv.setPointerCapture(e.pointerId);
     arrange.drag = {
       kind: handle ? 'size' : 'move', name, id: e.pointerId, x0: e.clientX, y0: e.clientY, theme: state.cur,
-      from: { x: s.x, y: s.y, w: s.w, h: s.h }, start: L.elementPercent(state.cur.desktopSizes, name), moved: false,
+      from: { x: s.x, y: s.y, w: s.w, h: s.h }, bd: s.bd, start: L.elementPercent(state.cur.desktopSizes, name), moved: false,
     };
     if (handle) pv.classList.add('sizing', ...(s.box ? ['left'] : []));
   });
@@ -707,6 +852,7 @@ function bindArrange() {
     const dx = (e.clientX - d.x0) / k;
     const dy = (e.clientY - d.y0) / k;
     const { w, h } = d.from;
+    if (d.bd) return moveBlock(d, dx, dy, e.altKey);
     if (d.kind === 'size') {
       // O canto acompanha o ponteiro: a escala que mais aproxima o canto de onde ele está.
       const along = (shown.get(d.name).box ? -dx : dx) * w + dy * h;
@@ -724,6 +870,31 @@ function bindArrange() {
     setPosition(d.name, target.x, target.y);
     showGuides(target.guides);
   });
+  // Blocos do painel do sistema: em unidades do painel; encaixam nas bordas e no meio dos outros,
+  // e também a um espaço (SYS.gap) deles, como na organização padrão.
+  function moveBlock(d, dx, dy, free) {
+    const { k, pb } = arrange.sys;
+    const b = d.bd;
+    if (d.kind === 'size') return setBlock(d.name, { ...b, w: b.w + dx / k, h: b.h + dy / k });
+    if (!d.moved && Math.hypot(dx * previewScale(), dy * previewScale()) < 3) return;
+    d.moved = true;
+    pv.classList.add('dragging');
+    let target = { x: b.x + dx / k, y: b.y + dy / k, guides: null };
+    if (!free) {
+      const gap = L.SYS.gap;
+      const others = [...shown].filter(([n]) => n !== d.name).flatMap(([, o]) => [
+        o.bd, { x: o.bd.x - gap, y: o.bd.y - gap, w: o.bd.w + 2 * gap, h: o.bd.h + 2 * gap }]);
+      target = L.snap({ ...target, w: b.w, h: b.h }, others, Math.max(8, 6 / (previewScale() * k)), { w: L.SYS.board.w, h: L.SYS.board.h });
+    }
+    setBlock(d.name, { ...b, x: target.x, y: target.y });
+    const B = L.SYS.board;
+    const g = target.guides;
+    showGuides(g && {
+      x: g.x == null ? null : pb.x + (B.x + g.x) * k,
+      y: g.y == null ? null : pb.y + (B.y + g.y) * k,
+    });
+  }
+
   const stop = (e) => { if (e.pointerId === arrange.drag?.id) endDrag(); };
   pv.addEventListener('pointerup', stop);
   pv.addEventListener('pointercancel', stop);
@@ -739,6 +910,16 @@ function bindArrange() {
     if (!s) return;
     const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     const step = e.shiftKey ? 25 : 5;
+    if (s.block) {
+      const b = s.bd;
+      if (dirs[e.key]) setBlock(name, { ...b, x: b.x + dirs[e.key][0] * step, y: b.y + dirs[e.key][1] * step });
+      else if (e.key === '+' || e.key === '=') setBlock(name, { ...b, w: b.w + 20, h: b.h + 20 });
+      else if (e.key === '-' || e.key === '_') setBlock(name, { ...b, w: b.w - 20, h: b.h - 20 });
+      else if (e.key === 'Escape') { selectElement(''); e.target.blur(); }
+      else return;
+      e.preventDefault();
+      return;
+    }
     if (dirs[e.key] && !s.box) setPosition(name, s.x + dirs[e.key][0] * step, s.y + dirs[e.key][1] * step);
     else if (e.key === '+' || e.key === '=') setElementSize(name, L.elementPercent(state.cur.desktopSizes, name) + 5);
     else if (e.key === '-' || e.key === '_') setElementSize(name, L.elementPercent(state.cur.desktopSizes, name) - 5);

@@ -2,6 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
+const { Readable } = require('stream');
 const { spawn } = require('child_process');
 const { app, BrowserWindow, Tray, Menu, ipcMain, dialog, protocol, net, shell, Notification } = require('electron');
 
@@ -45,7 +46,7 @@ if (!isPrimary) app.quit();
 app.on('second-instance', () => showWindow());
 
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'vfile', privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  { scheme: 'vfile', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
   { scheme: 'vitral', privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
 
@@ -78,10 +79,32 @@ function saveProfile(p) {
 }
 
 // ---------- protocolos ----------
+// Vídeos (bloco de mídia das outras telas): o player pede pedaços do arquivo (Range) para tocar em loop.
+const VIDEO = /\.(mp4|m4v|webm)$/i;
+const VIDEO_TYPES = { '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.webm': 'video/webm' };
+function videoResponse(file, range) {
+  let size;
+  try { size = fs.statSync(file).size; } catch { return new Response('', { status: 404 }); }
+  const type = VIDEO_TYPES[path.extname(file).toLowerCase()];
+  const m = /^bytes=(\d*)-(\d*)$/.exec(range || '');
+  let start = 0;
+  let end = size - 1;
+  if (m && (m[1] || m[2])) {
+    if (m[1]) { start = Number(m[1]); if (m[2]) end = Math.min(size - 1, Number(m[2])); }
+    else start = Math.max(0, size - Number(m[2]));
+    if (start > end || start >= size) return new Response('', { status: 416, headers: { 'content-range': `bytes */${size}` } });
+  }
+  const body = Readable.toWeb(fs.createReadStream(file, { start, end }));
+  const headers = { 'content-type': type, 'accept-ranges': 'bytes', 'content-length': String(end - start + 1) };
+  if (m) headers['content-range'] = `bytes ${start}-${end}/${size}`;
+  return new Response(body, { status: m ? 206 : 200, headers });
+}
+
 function registerProtocols() {
   // Imagens locais (prévias do Wallpaper Engine, ícones de sites, galeria).
   protocol.handle('vfile', (req) => {
     const p = decodeURIComponent(new URL(req.url).pathname.replace(/^\//, ''));
+    if (VIDEO.test(p)) return videoResponse(p, req.headers.get('range'));
     if (!/\.(png|jpe?g|gif|bmp|webp)$/i.test(p)) return new Response('', { status: 403 });
     return net.fetch(pathToFileURL(p).toString());
   });
@@ -338,6 +361,16 @@ function registerDesktopIpc() {
   ipcMain.handle('desktop:openProfile', (e) => { if (fromHost(e)) openEditorTab({ tab: 'perfil' }); });
   ipcMain.handle('system:now', (e) => (fromHost(e) ? desktop.systemNow() : null));
   ipcMain.handle('screens:list', () => desktop.listScreens());
+  // GIF ou vídeo do bloco de mídia das outras telas.
+  ipcMain.handle('screens:pickMedia', async (e) => {
+    if (!win || win.isDestroyed() || e.sender !== win.webContents) return null;
+    const r = await dialog.showOpenDialog(win, {
+      title: 'Escolher GIF ou vídeo',
+      properties: ['openFile'],
+      filters: [{ name: 'GIF, imagens e vídeos', extensions: ['gif', 'webp', 'png', 'jpg', 'jpeg', 'mp4', 'm4v', 'webm'] }],
+    });
+    return r.canceled || !r.filePaths[0] ? null : { path: r.filePaths[0], url: vfileUrl(r.filePaths[0]) };
+  });
   ipcMain.handle('agenda:raise', (e) => (fromHost(e) ? desktop.raiseStage() : false));
   ipcMain.handle('agenda:lower', (e) => { if (fromHost(e)) desktop.lowerStage(); });
   ipcMain.handle('agenda:range', (e, from, to) => (fromHost(e) && agenda ? agenda.range(from, to) : {}));

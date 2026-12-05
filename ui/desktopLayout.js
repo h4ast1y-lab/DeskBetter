@@ -145,9 +145,10 @@
   // ---------- encaixe ao arrastar (editor) ----------
   // Bordas e centro de um retângulo (r: { x, y, w, h }) grudam nas bordas e nos centros dos outros
   // cartões e da tela quando chegam a menos de `dist` pixels. guides: as linhas usadas (ou null).
-  function snap(r, others = [], dist = 8) {
-    const xs = [0, REF.width / 2, REF.width];
-    const ys = [0, BOTTOM / 2, BOTTOM];
+  // area: { w, h } onde o retângulo fica (padrão: a tela acima da barra de tarefas).
+  function snap(r, others = [], dist = 8, area = { w: REF.width, h: BOTTOM }) {
+    const xs = [0, area.w / 2, area.w];
+    const ys = [0, area.h / 2, area.h];
     for (const o of others) {
       xs.push(o.x, o.x + o.w / 2, o.x + o.w);
       ys.push(o.y, o.y + o.h / 2, o.y + o.h);
@@ -327,16 +328,70 @@
   // daquela tela. O que vai dentro dele (tema: screens): 'sistema' (desempenho do computador) ou
   // 'nada'. screens: { blocks: { cpu, gpu, ram, disco, rede }, byDisplay: { '<id da tela>': modo } }.
   const SCREEN_MODES = ['sistema', 'nada'];
-  const SYSTEM_BLOCKS = ['cpu', 'gpu', 'ram', 'disco', 'rede'];
+  const SYSTEM_BLOCKS = ['cpu', 'gpu', 'ram', 'disco', 'midia', 'rede'];
+  // A mídia (GIF ou vídeo) é opcional: começa desligada.
+  const BLOCK_OFF = new Set(['midia']);
 
+  // Painel do sistema: desenhado em 1620 x 750 (o tamanho do painel de vidro). Os blocos ficam numa
+  // área abaixo do título (SYS.board) e cada um tem lugar e tamanho próprios (aba Arrumar).
+  const SYS = { width: 1620, height: 750, board: { x: 36, y: 120, w: 1548, h: 596 }, gap: 16, min: { w: 220, h: 140 } };
+
+  // Organização padrão. Com a mídia ligada, ela fica embaixo da placa de vídeo e o armazenamento
+  // encolhe para a coluna do processador; sem ela, o armazenamento ocupa as duas colunas.
+  function defaultGrid(withMedia) {
+    const row1 = 330;
+    const y2 = row1 + SYS.gap;
+    const h2 = SYS.board.h - y2;
+    const c1 = 560;
+    const c2x = c1 + SYS.gap;
+    const c2 = 470;
+    const c3x = c2x + c2 + SYS.gap;
+    const c3 = SYS.board.w - c3x;
+    return {
+      cpu: { x: 0, y: 0, w: c1, h: row1 },
+      gpu: { x: c2x, y: 0, w: c2, h: row1 },
+      ram: { x: c3x, y: 0, w: c3, h: row1 },
+      disco: { x: 0, y: y2, w: withMedia ? c1 : c1 + SYS.gap + c2, h: h2 },
+      midia: { x: c2x, y: y2, w: c2, h: h2 },
+      rede: { x: c3x, y: y2, w: c3, h: h2 },
+    };
+  }
+
+  // Um bloco sempre inteiro dentro da área, com o tamanho mínimo.
+  function fitBlock(r) {
+    const B = SYS.board;
+    const w = clamp(Math.round(r.w), SYS.min.w, B.w);
+    const h = clamp(Math.round(r.h), SYS.min.h, B.h);
+    return { x: clamp(Math.round(r.x), 0, B.w - w), y: clamp(Math.round(r.y), 0, B.h - h), w, h };
+  }
+
+  // screens: { blocks, byDisplay, grid: { cpu: { x, y, w, h }... }, media: caminho do GIF ou vídeo }.
   function normalizeScreens(s) {
     const blocks = {};
-    for (const k of SYSTEM_BLOCKS) blocks[k] = s?.blocks?.[k] !== false;
+    for (const k of SYSTEM_BLOCKS) blocks[k] = BLOCK_OFF.has(k) ? s?.blocks?.[k] === true : s?.blocks?.[k] !== false;
     const byDisplay = {};
     for (const [id, m] of Object.entries(s && typeof s.byDisplay === 'object' && s.byDisplay ? s.byDisplay : {})) {
       if (SCREEN_MODES.includes(m) && /^[\w.-]{1,40}$/.test(id)) byDisplay[id] = m;
     }
-    return { blocks, byDisplay };
+    const grid = {};
+    for (const [k, r] of Object.entries(s && typeof s.grid === 'object' && s.grid ? s.grid : {})) {
+      if (SYSTEM_BLOCKS.includes(k) && [r?.x, r?.y, r?.w, r?.h].every(isNum)) grid[k] = fitBlock(r);
+    }
+    const media = typeof s?.media === 'string' && s.media.trim() ? s.media.trim() : null;
+    return { blocks, byDisplay, grid, media };
+  }
+
+  // Blocos que aparecem, com lugar e tamanho (o que o usuário arrumou, ou o padrão).
+  function systemBlocks(screens) {
+    const cfg = normalizeScreens(screens);
+    const withMedia = cfg.blocks.midia && !!cfg.media;
+    const def = defaultGrid(withMedia);
+    const out = {};
+    for (const k of SYSTEM_BLOCKS) {
+      if (!cfg.blocks[k] || (k === 'midia' && !withMedia)) continue;
+      out[k] = cfg.grid[k] || def[k];
+    }
+    return out;
   }
 
   const screenMode = (screens, id) => normalizeScreens(screens).byDisplay[String(id)] || 'sistema';
@@ -359,7 +414,7 @@
         ...(b.scale === 1 ? {} : { contentScale: b.scale }),
         blur: false,
         clickThrough: true,
-        screen: { id: String(d.id), label: d.label || `Tela ${i + 1}`, blocks: cfg.blocks },
+        screen: { id: String(d.id), label: d.label || `Tela ${i + 1}`, blocks: cfg.blocks, grid: systemBlocks(cfg), board: SYS.board, media: cfg.media },
       };
     });
     return out;
@@ -370,6 +425,6 @@
     percent, normalizeSizes, normalizePositions, scaleOf, elementPercent, fitPosition, iconPixels,
     computeLayout, cardBox, cardRect, widgetBoxes, cardSpecs, snap,
     boxSlots, boxesRow, lateralHeight, boxCell, boxSpecs, stageSpec, desktopCards,
-    SCREEN_MODES, SYSTEM_BLOCKS, normalizeScreens, screenMode, screenCards,
+    SCREEN_MODES, SYSTEM_BLOCKS, SYS, defaultGrid, fitBlock, systemBlocks, normalizeScreens, screenMode, screenCards,
   };
 });

@@ -61,7 +61,10 @@ const ICONS = {
 export function render(root, theme, ctx) {
   const doc = root.ownerDocument;
   const c = theme.colors;
-  const blocks = ctx.spec.screen?.blocks || { cpu: true, gpu: true, ram: true, disco: true, rede: true };
+  const scr = ctx.spec.screen || {};
+  // Lugar e tamanho de cada bloco (layout.js, systemBlocks), dentro da área abaixo do título.
+  const grid = scr.grid || {};
+  const board = scr.board || { x: 36, y: 120, w: 1548, h: 596 };
   root.classList.add('sistema');
   root.style.setProperty('--tile', rgba(c.card, ctx.glassMode === 'acrylic' ? 0.86 : 0.92));
   root.style.setProperty('--tile-line', rgba(c.cardText, 0.08));
@@ -102,13 +105,13 @@ export function render(root, theme, ctx) {
   });
 
   const grade = h('div', 'sis-grade');
-  const row1 = h('div', 'sis-linha alta');
-  const row2 = h('div', 'sis-linha');
+  Object.assign(grade.style, { left: `${board.x}px`, top: `${board.y}px`, width: `${board.w}px`, height: `${board.h}px` });
   root.append(top, grade);
 
-  function tile(key, name, row, grow = 1) {
+  function tile(key, name) {
     const b = h('section', `sis-bloco b-${key}`);
-    b.style.flexGrow = grow;
+    const r = grid[key];
+    Object.assign(b.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
     const head = h('div', 'sis-cab');
     const ico = h('span', 'sis-ico');
     const icoSvg = svg('svg', { viewBox: '0 0 24 24' });
@@ -120,7 +123,7 @@ export function render(root, theme, ctx) {
     names.append(nm, det);
     head.append(ico, names);
     b.append(head);
-    row.append(b);
+    grade.append(b);
     return { el: b, det };
   }
 
@@ -207,10 +210,25 @@ export function render(root, theme, ctx) {
     };
   }
 
+  // GIF ou vídeo escolhido no editor, rodando sem som, no lugar e tamanho do bloco.
+  function mediaTile(url) {
+    const b = h('section', 'sis-bloco sis-midia');
+    const r = grid.midia;
+    Object.assign(b.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+    const video = /\.(mp4|m4v|webm)$/i.test(decodeURIComponent(url));
+    const m = h(video ? 'video' : 'img');
+    if (video) Object.assign(m, { muted: true, loop: true, autoplay: true, playsInline: true, disablePictureInPicture: true });
+    m.src = url;
+    m.addEventListener('error', () => { b.classList.add('sem'); b.textContent = 'Não deu para abrir o arquivo da mídia.'; });
+    b.append(m);
+    grade.append(b);
+    if (video) m.play?.().catch(() => {});
+  }
+
   const updates = [];
 
-  if (blocks.cpu) {
-    const t = tile('cpu', 'Processador', row1, 1.3);
+  if (grid.cpu) {
+    const t = tile('cpu', 'Processador');
     const body = h('div', 'sis-corpo');
     t.el.append(body);
     const setRing = ring(body, 'uso');
@@ -234,8 +252,8 @@ export function render(root, theme, ctx) {
     });
   }
 
-  if (blocks.gpu) {
-    const t = tile('gpu', 'Placa de vídeo', row1);
+  if (grid.gpu) {
+    const t = tile('gpu', 'Placa de vídeo');
     const body = h('div', 'sis-corpo');
     t.el.append(body);
     const setRing = ring(body, 'uso');
@@ -245,15 +263,16 @@ export function render(root, theme, ctx) {
       const g = st.gpu;
       t.det.textContent = g.name || 'Não identificada';
       setRing(g.pct);
-      const vp = ok(g.vramUsed) && g.vramTotal ? (g.vramUsed / g.vramTotal) * 100 : null;
-      f.vram(ok(g.vramUsed) ? `${fmtBytes(g.vramUsed)}${g.vramTotal ? ` de ${fmtBytes(g.vramTotal)}` : ''}` : '—', vp);
+      // Placa integrada: usa a memória do sistema (compartilhada), sem um total fixo.
+      const vp = ok(g.vramUsed) && g.vramTotal && !g.shared ? (g.vramUsed / g.vramTotal) * 100 : null;
+      f.vram(ok(g.vramUsed) ? `${fmtBytes(g.vramUsed)}${g.shared ? ' compartilhada' : g.vramTotal ? ` de ${fmtBytes(g.vramTotal)}` : ''}` : '—', vp);
       f.temp(ok(g.temp) ? `${num(g.temp)} °C` : '—');
       draw([st.history.gpu], 100);
     });
   }
 
-  if (blocks.ram) {
-    const t = tile('ram', 'Memória RAM', row1);
+  if (grid.ram) {
+    const t = tile('ram', 'Memória RAM');
     const body = h('div', 'sis-corpo');
     t.el.append(body);
     const setRing = ring(body, 'em uso');
@@ -270,8 +289,8 @@ export function render(root, theme, ctx) {
     });
   }
 
-  if (blocks.disco) {
-    const t = tile('disco', 'Armazenamento', row2, 2);
+  if (grid.disco) {
+    const t = tile('disco', 'Armazenamento');
     const list = h('div', 'sis-discos');
     t.el.append(list);
     let sig = '';
@@ -285,7 +304,7 @@ export function render(root, theme, ctx) {
         sig = now;
         rows = {};
         list.replaceChildren();
-        list.classList.toggle('muitas', ds.length > 6);
+        list.classList.toggle('muitas', ds.length > 3);
         for (const d of ds) {
           const r = h('div', 'sis-disco');
           const badge = h('div', 'sis-letra', `${d.letter}:`);
@@ -312,8 +331,10 @@ export function render(root, theme, ctx) {
     });
   }
 
-  if (blocks.rede) {
-    const t = tile('rede', 'Rede', row2);
+  if (grid.midia && scr.mediaUrl) mediaTile(scr.mediaUrl);
+
+  if (grid.rede) {
+    const t = tile('rede', 'Rede');
     const body = h('div', 'sis-rede');
     const down = h('div', 'sis-taxa');
     const up = h('div', 'sis-taxa sobe');
@@ -338,7 +359,6 @@ export function render(root, theme, ctx) {
     });
   }
 
-  for (const row of [row1, row2]) if (row.childElementCount) grade.append(row);
   if (!grade.childElementCount) grade.append(h('div', 'sis-vazio', 'Nenhum bloco ligado para esta tela.'));
 
   ctx.onSystem?.((st) => {

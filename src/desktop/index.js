@@ -69,6 +69,10 @@ async function applyDesktopTheme(t) {
   const next = desktopCards(widgetsOn(t) ? t.widgets : null, (t.links || []).length, layout, workArea, arrange);
   // Outras telas: o painel do sistema no mesmo retângulo do painel de vidro (layout.js, screenCards).
   const extra = screenCards(screen.getAllDisplays(), screen.getPrimaryDisplay().id, t.screens, arrange);
+  for (const spec of Object.values(extra)) {
+    // GIF ou vídeo do bloco de mídia: aberto pelo protocolo vfile (main.js).
+    if (spec.screen.media) spec.screen.mediaUrl = `vfile://local/${encodeURIComponent(spec.screen.media)}`;
+  }
   Object.assign(next, extra);
   if (Object.keys(extra).length) system.start(); else system.stop();
   for (const name of Object.keys(cards)) if (!next[name]) surface.forgetCard(name);

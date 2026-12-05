@@ -59,6 +59,7 @@ if (location.protocol === 'vitral:') {
       removePhoto: () => ipcRenderer.invoke('profile:removePhoto'),
     },
     screens: () => ipcRenderer.invoke('screens:list'),
+    pickScreenMedia: () => ipcRenderer.invoke('screens:pickMedia'),
     boxes: {
       get: () => ipcRenderer.invoke('boxes:get'),
       update: (op) => ipcRenderer.invoke('boxes:update', op),

@@ -39,7 +39,14 @@ while ($true) {
   }
 
   $mem = Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory
-  if ($mem) { $out.vramUsed = [double](($mem | Measure-Object DedicatedUsage -Maximum).Maximum) }
+  if ($mem) {
+    $ded = [double](($mem | Measure-Object DedicatedUsage -Maximum).Maximum)
+    # Placa integrada (Intel, AMD no processador): quase nada dedicado; vale a memória compartilhada.
+    if ($ded -lt 268435456) {
+      $out.vramUsed = [double](($mem | Measure-Object SharedUsage -Maximum).Maximum)
+      $out.vramShared = $true
+    } else { $out.vramUsed = $ded }
+  }
 
   $net = Get-CimInstance Win32_PerfFormattedData_Tcpip_NetworkInterface
   if ($net) {

@@ -153,6 +153,7 @@ async function tick() {
       pct: gpuUtil,
       vramUsed,
       vramTotal,
+      shared: !nv && !!extra.vramShared,
       temp: nv?.temp ?? null,
     },
     ram,

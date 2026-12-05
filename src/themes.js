@@ -31,7 +31,7 @@ function defaults() {
     desktopSizes: { all: 100, elements: {} },
     widgetPositions: {},
     // Outras telas: o que cada monitor extra mostra e que blocos o painel do sistema tem.
-    screens: { blocks: { cpu: true, gpu: true, ram: true, disco: true, rede: true }, byDisplay: {} },
+    screens: { blocks: { cpu: true, gpu: true, ram: true, disco: true, midia: false, rede: true }, byDisplay: {}, grid: {}, media: null },
     searchUrl: 'https://www.google.com',
     links: [
       { name: 'TikTok', url: 'https://www.tiktok.com' },

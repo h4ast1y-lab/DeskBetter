@@ -246,13 +246,11 @@ body.agenda-aberta .palco-dim, body.agenda-aberta .palco-painel, body.agenda-abe
 .sis-hora { font-family: var(--font-clock), Consolas, monospace; font-size: 46px; font-weight: 700; line-height: 1; letter-spacing: -1px; }
 .sis-data { font-size: 15px; font-weight: 600; color: var(--text-soft); margin-top: 6px; }
 
-.sis-grade { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 16px; }
-.sis-linha { flex: 1 1 0; min-height: 0; display: flex; gap: 16px; }
-.sis-linha.alta { flex-grow: 1.35; }
-.sis-vazio { margin: auto; color: var(--text-soft); font-size: 18px; font-weight: 600; }
+.sis-grade { position: absolute; }
+.sis-vazio { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-soft); font-size: 18px; font-weight: 600; }
 
 .sis-bloco {
-  flex: 1 1 0; min-width: 0; position: relative; overflow: hidden;
+  position: absolute; overflow: hidden; container-type: size;
   display: flex; flex-direction: column; gap: 14px; padding: 20px 22px;
   border-radius: 26px; background: var(--tile); color: var(--card-text);
   box-shadow: inset 0 0 0 1px var(--tile-line), 0 10px 30px rgba(0, 0, 0, .12);
@@ -274,13 +272,14 @@ body.agenda-aberta .palco-dim, body.agenda-aberta .palco-painel, body.agenda-abe
 .sis-bloco-det { font-size: 13px; font-weight: 600; color: var(--card-text-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .sis-corpo { display: flex; align-items: center; gap: 22px; flex: 1; min-height: 0; }
-.sis-anel { position: relative; width: 150px; height: 150px; flex: none; }
+/* O anel acompanha o tamanho do bloco (aba Arrumar). */
+.sis-anel { position: relative; width: clamp(80px, min(46cqh, 30cqw), 190px); aspect-ratio: 1; flex: none; }
 .sis-anel svg { width: 100%; height: 100%; overflow: visible; }
 .sis-marcas { fill: none; stroke: var(--card-text-line); stroke-width: 5; }
 .sis-trilho { fill: none; stroke: var(--track); stroke-width: 11; }
 .sis-arco { fill: none; stroke-width: 11; stroke-linecap: round; transition: stroke-dashoffset .9s cubic-bezier(.16, 1, .3, 1); }
 .sis-anel-meio { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
-.sis-anel-valor { font-family: var(--font-clock), Consolas, monospace; font-size: 38px; font-weight: 800; line-height: 1; }
+.sis-anel-valor { font-family: var(--font-clock), Consolas, monospace; font-size: clamp(22px, min(11cqh, 7cqw), 46px); font-weight: 800; line-height: 1; }
 .sis-anel-valor small { font-size: 18px; font-weight: 700; margin-left: 1px; color: var(--card-text-soft); }
 .sis-anel-rotulo { font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--card-text-soft); margin-top: 4px; }
 
@@ -297,20 +296,21 @@ body.agenda-aberta .palco-dim, body.agenda-aberta .palco-painel, body.agenda-abe
 .sis-barra i.cheio { background: linear-gradient(90deg, rgba(240, 90, 90, .35), #f05a5a); }
 
 /* Uso de cada núcleo lógico. */
-.sis-nucleos { display: flex; align-items: flex-end; gap: 3px; height: 52px; flex: none; }
+.sis-nucleos { display: flex; align-items: flex-end; gap: 3px; height: clamp(24px, 16cqh, 70px); flex: none; }
 .sis-nucleos span { flex: 1; height: 100%; border-radius: 4px; background: var(--track); display: flex; align-items: flex-end; overflow: hidden; }
 .sis-nucleos i {
   display: block; width: 100%; border-radius: 4px; background: linear-gradient(0deg, var(--accent-soft), var(--accent));
   transition: height .9s cubic-bezier(.16, 1, .3, 1);
 }
 
-.sis-graf { width: 100%; height: 56px; flex: none; display: block; }
+.sis-graf { width: 100%; height: clamp(26px, 17cqh, 90px); flex: none; display: block; }
 .sis-linha-graf { stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
 .sis-linha-graf.sobe { stroke: var(--card-text-soft); stroke-dasharray: 4 3; }
 
-/* Unidades de disco: duas colunas (três com muitas). */
-.sis-discos { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 26px; align-content: start; overflow: hidden; }
-.sis-discos.muitas { grid-template-columns: repeat(3, 1fr); }
+/* Unidades: uma coluna; com muitas (ou bloco largo), duas ou três. */
+.sis-discos { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr; gap: 12px 26px; align-content: start; overflow: hidden; }
+@container (min-width: 760px) { .sis-discos.muitas { grid-template-columns: 1fr 1fr; } }
+@container (min-width: 1100px) { .sis-discos.muitas { grid-template-columns: repeat(3, 1fr); } }
 .sis-disco { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .sis-letra {
   width: 46px; height: 46px; border-radius: 14px; flex: none; display: grid; place-items: center;
@@ -329,3 +329,13 @@ body.agenda-aberta .palco-dim, body.agenda-aberta .palco-painel, body.agenda-abe
 }
 .sis-taxa.sobe .sis-seta { background: var(--track); color: var(--card-text); }
 .sis-taxa-valor { font-family: var(--font-clock), Consolas, monospace; font-size: 26px; font-weight: 800; line-height: 1.1; }
+
+/* Bloco de mídia: GIF ou vídeo ocupando o bloco inteiro, com a borda e o brilho dos outros. */
+.sis-midia { padding: 0; background: var(--tile); }
+.sis-midia::before { display: none; }
+.sis-midia img, .sis-midia video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.sis-midia::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 0 0 1px var(--tile-line), inset 0 -60px 80px -40px rgba(0, 0, 0, .35);
+}
+.sis-midia.sem { display: grid; place-items: center; padding: 20px; text-align: center; color: var(--card-text-soft); font-weight: 600; }
