@@ -413,7 +413,7 @@
         layoutScale: layout.scale,
         ...(b.scale === 1 ? {} : { contentScale: b.scale }),
         blur: false,
-        clickThrough: true,
+        clickThrough: false, // os blocos abrem o detalhe dos processos ao clicar
         screen: { id: String(d.id), label: d.label || `Tela ${i + 1}`, blocks: cfg.blocks, grid: systemBlocks(cfg), board: SYS.board, media: cfg.media },
       };
     });

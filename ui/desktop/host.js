@@ -42,6 +42,7 @@ async function closeCard(name) {
   if (!entry) return;
   open.delete(name);
   entry.timers.forEach(clearInterval);
+  entry.cleanup?.forEach((fn) => fn());
   if (!entry.win.closed) entry.win.close();
   // O nome da janela só fica livre depois que ela fecha de fato.
   for (let i = 0; i < 50 && !entry.win.closed; i++) await wait(20);
@@ -87,6 +88,8 @@ function paint(name, spec, widget, extra = {}) {
   if (!entry || !spec || entry.win.closed || !entry.win.document?.body) return;
   entry.timers.forEach(clearInterval);
   entry.timers = [];
+  entry.cleanup?.forEach((fn) => fn());
+  entry.cleanup = [];
   entry.media = [];
   entry.agenda = [];
   entry.system = [];
@@ -144,6 +147,14 @@ function paint(name, spec, widget, extra = {}) {
     onAgenda(fn) {
       entry.agenda.push(fn);
     },
+    // Processos (detalhe do painel do sistema): fn recebe a lista a cada 2 s até a função devolvida
+    // ser chamada (ou o cartão ser redesenhado).
+    watchProcs(fn) {
+      const off = watchProcs(fn);
+      entry.cleanup.push(off);
+      return off;
+    },
+    killProcess: (name) => api.desktop.killProcess(name),
     // Desempenho do computador (a cada 2 s, enquanto alguma tela mostra o painel).
     onSystem(fn) {
       entry.system.push(fn);
@@ -282,6 +293,27 @@ function openAgenda(day) {
 api.desktop.onAgendaOpen((day) => openAgenda(day)); // clique no aviso de um lembrete
 api.desktop.onAgendaChanged(() => {
   for (const entry of open.values()) entry.agenda.forEach((fn) => fn());
+});
+
+// Quem está olhando a lista de processos. A coleta (pesada) só roda enquanto alguém olha.
+const procWatchers = new Set();
+let lastProcs = null;
+function watchProcs(fn) {
+  procWatchers.add(fn);
+  if (procWatchers.size === 1) api.desktop.procsWatch(true).catch(() => {});
+  if (lastProcs) fn(lastProcs);
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    procWatchers.delete(fn);
+    if (!procWatchers.size) { lastProcs = null; api.desktop.procsWatch(false).catch(() => {}); }
+  };
+}
+api.desktop.onProcs((list) => {
+  if (!procWatchers.size) return;
+  lastProcs = list;
+  procWatchers.forEach((fn) => fn(list));
 });
 
 function onSystem(st) {

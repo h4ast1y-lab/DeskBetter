@@ -379,6 +379,8 @@ function registerDesktopIpc() {
   // Clique na pílula da saudação: abre o editor na aba Perfil.
   ipcMain.handle('desktop:openProfile', (e) => { if (fromHost(e)) openEditorTab({ tab: 'perfil' }); });
   ipcMain.handle('system:now', (e) => (fromHost(e) ? desktop.systemNow() : null));
+  ipcMain.handle('system:procsWatch', (e, on) => { if (fromHost(e)) desktop.watchProcs(!!on); });
+  ipcMain.handle('system:kill', (e, name) => (fromHost(e) ? desktop.killProcess(name) : null));
   ipcMain.handle('screens:list', () => desktop.listScreens());
   // GIF ou vídeo do bloco de mídia das outras telas.
   ipcMain.handle('screens:pickMedia', async (e) => {

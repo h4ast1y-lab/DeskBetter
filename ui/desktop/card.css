@@ -339,3 +339,77 @@ body.agenda-aberta .palco-dim, body.agenda-aberta .palco-painel, body.agenda-abe
   box-shadow: inset 0 0 0 1px var(--tile-line), inset 0 -60px 80px -40px rgba(0, 0, 0, .35);
 }
 .sis-midia.sem { display: grid; place-items: center; padding: 20px; text-align: center; color: var(--card-text-soft); font-weight: 600; }
+
+/* Blocos clicáveis: abrem a lista de processos. */
+.sis-bloco.clicavel { cursor: pointer; transition: transform .2s cubic-bezier(.16, 1, .3, 1), box-shadow .2s; }
+.sis-bloco.clicavel:hover { transform: translateY(-3px); box-shadow: inset 0 0 0 1.5px var(--accent-soft), 0 16px 36px rgba(0, 0, 0, .2); }
+.sis-bloco.clicavel:active { transform: translateY(-1px) scale(.995); }
+
+/* ---------- detalhe: processos (tipo gerenciador de tarefas) ---------- */
+/* Com o detalhe aberto, o painel por baixo some (só o vidro fica). */
+.sistema .sis-grade, .sistema .sis-topo { transition: opacity .2s ease; }
+.sistema.detalhe .sis-grade, .sistema.detalhe .sis-topo { opacity: 0; pointer-events: none; }
+.sis-det {
+  position: absolute; inset: 14px; z-index: 5; display: flex; flex-direction: column; gap: 12px;
+  padding: 22px 26px 16px; border-radius: 30px; background: var(--tile-solid); color: var(--card-text);
+  box-shadow: inset 0 0 0 1px var(--tile-line), 0 30px 80px rgba(0, 0, 0, .35);
+  opacity: 0; transform: scale(.97); transition: opacity .2s ease, transform .25s cubic-bezier(.16, 1, .3, 1);
+  overflow: hidden;
+}
+.sis-det.on { opacity: 1; transform: none; }
+.sis-det::before {
+  content: ''; position: absolute; right: -120px; top: -160px; width: 420px; height: 420px; border-radius: 50%;
+  background: radial-gradient(circle, var(--glow), transparent 68%); pointer-events: none;
+}
+.sis-det > * { position: relative; }
+.sis-det-topo { display: flex; align-items: center; gap: 16px; flex: none; }
+.sis-det-voltar {
+  width: 44px; height: 44px; border-radius: 14px; flex: none; font-size: 22px; font-weight: 800;
+  background: var(--accent-soft); color: var(--card-text); transition: background-color .15s;
+}
+.sis-det-voltar:hover { background: var(--accent); color: var(--accent-text); }
+.sis-det-titulos { min-width: 0; flex: 1; }
+.sis-det-titulo { font-size: 24px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sis-det-sub { font-size: 13px; font-weight: 600; color: var(--card-text-soft); }
+.sis-det-abas { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--track); flex: none; }
+.sis-det-abas button { padding: 8px 14px; border-radius: 10px; font-size: 14px; font-weight: 700; color: var(--card-text-soft); transition: background-color .15s, color .15s; }
+.sis-det-abas button:hover { color: var(--card-text); }
+.sis-det-abas button.on { background: var(--accent); color: var(--accent-text); }
+
+.sis-det-linha {
+  display: grid; grid-template-columns: minmax(0, 1fr) 250px 250px 118px; align-items: center; gap: 22px;
+  padding: 8px 14px; border-radius: 12px; min-height: 46px;
+}
+.sis-det-linha.cab { min-height: 0; padding-bottom: 6px; border-bottom: 1px solid var(--tile-line); border-radius: 0; }
+.sis-det-col { text-align: left; font-size: 11.5px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--card-text-soft); }
+.sis-det-col.on, .sis-det-col:hover { color: var(--card-text); }
+.sis-det-col .seta { color: var(--accent); letter-spacing: 0; }
+.sis-det-corpo { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -6px; padding: 0 6px; }
+.sis-det-corpo::-webkit-scrollbar { width: 8px; }
+.sis-det-corpo::-webkit-scrollbar-thumb { background: var(--track); border-radius: 4px; }
+.sis-det-corpo .sis-det-linha:nth-child(odd) { background: rgba(127, 127, 127, .05); }
+.sis-det-corpo .sis-det-linha:hover { background: var(--accent-soft); }
+.sis-det-nome { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 16px; font-weight: 700; }
+.sis-det-nome .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sis-det-nome .qtd { flex: none; padding: 1px 7px; border-radius: 8px; font-size: 12px; font-weight: 800; background: var(--track); color: var(--card-text-soft); }
+.sis-det-val { min-width: 0; }
+.sis-det-val .t { font-family: var(--font-clock), Consolas, monospace; font-size: 15px; font-weight: 700; color: var(--card-text-soft); }
+.sis-det-val.prim .t { color: var(--card-text); font-size: 16px; }
+.sis-det-val .sis-barra { height: 4px; margin-top: 5px; }
+.sis-det-val:not(.prim) .sis-barra i { opacity: .55; }
+.sis-det-fim {
+  justify-self: end; padding: 6px 12px; border-radius: 10px; font-size: 13px; font-weight: 700;
+  color: var(--card-text-soft); background: var(--track); opacity: 0; transition: opacity .15s, background-color .15s, color .15s;
+}
+.sis-det-linha:hover .sis-det-fim, .sis-det-fim.conf { opacity: 1; }
+.sis-det-fim:hover:not(:disabled) { background: #e5484d; color: #fff; }
+.sis-det-fim.conf { background: #e5484d; color: #fff; }
+.sis-det-fim:disabled { cursor: default; opacity: 0 !important; }
+.sis-det-aviso {
+  position: absolute; left: 50%; bottom: 18px; transform: translate(-50%, 12px); opacity: 0; pointer-events: none;
+  padding: 8px 16px; border-radius: 12px; font-size: 14px; font-weight: 700;
+  background: var(--accent); color: var(--accent-text); box-shadow: 0 10px 30px rgba(0, 0, 0, .3);
+  transition: opacity .2s, transform .25s cubic-bezier(.16, 1, .3, 1);
+}
+.sis-det-aviso.on { opacity: 1; transform: translate(-50%, 0); }
+.sis-det-aviso.ruim { background: #e5484d; color: #fff; }

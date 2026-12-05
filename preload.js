@@ -34,6 +34,9 @@ if (location.protocol === 'vitral:') {
       onAgendaOpen: (fn) => ipcRenderer.on('agenda:open', (_e, day) => fn(day)),
       systemNow: () => ipcRenderer.invoke('system:now'),
       onSystem: (fn) => ipcRenderer.on('system:stats', (_e, s) => fn(s)),
+      procsWatch: (on) => ipcRenderer.invoke('system:procsWatch', on),
+      onProcs: (fn) => ipcRenderer.on('system:procs', (_e, list) => fn(list)),
+      killProcess: (name) => ipcRenderer.invoke('system:kill', name),
     },
     media,
   });

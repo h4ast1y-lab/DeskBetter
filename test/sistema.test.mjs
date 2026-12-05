@@ -19,3 +19,11 @@ test('painel do sistema: gráfico', () => {
   assert.equal(p.line, 'M0.0 9.0 L100.0 1.0');
   assert.ok(p.area.endsWith('L100 10 L0 10 Z'));
 });
+
+test('processos: ordenar por coluna', async () => {
+  const { sortProcs } = await import('../ui/desktop/widgets/sistema.mjs');
+  const l = [{ name: 'b', cpu: 1 }, { name: 'a', cpu: 5 }, { name: 'c', cpu: 1 }];
+  assert.deepEqual(sortProcs(l, 'cpu').map((p) => p.name), ['a', 'b', 'c']);
+  assert.deepEqual(sortProcs(l, 'cpu', false).map((p) => p.name), ['b', 'c', 'a']);
+  assert.deepEqual(sortProcs(l, 'name', false).map((p) => p.name), ['a', 'b', 'c']);
+});

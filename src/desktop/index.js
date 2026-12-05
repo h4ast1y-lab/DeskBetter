@@ -4,6 +4,7 @@ const { BrowserWindow, screen, nativeTheme } = require('electron');
 const surface = require('./surface');
 const { computeLayout, desktopCards, boxSpecs, boxCell, screenCards } = require('./layout');
 const system = require('../system');
+const procs = require('../procs');
 const { glassMode, isLight } = require('./glass');
 const { createBoxService } = require('./boxService');
 const w32 = require('../native/win32');
@@ -164,6 +165,7 @@ function startDesktop({ preload, onExplorerRestart, onSessionEnd, boxDirs, boxFi
   screen.on('display-added', screensChanged);
   screen.on('display-removed', screensChanged);
   system.onChange((stats) => send('system:stats', stats));
+  procs.onChange((list) => send('system:procs', list));
   return ready;
 }
 
@@ -184,5 +186,6 @@ const getBoxes = () => (boxes && layout && theme ? boxesPayload() : null);
 
 module.exports = {
   startDesktop, applyDesktopTheme, isHost, currentTheme, getLayout, send, boxService, getBoxes,
-  setBoxesEnabled, setProfile, raiseStage, lowerStage, listScreens, systemNow, stopSystem: system.stop,
+  setBoxesEnabled, setProfile, raiseStage, lowerStage, listScreens, systemNow,
+  stopSystem: () => { system.stop(); procs.watch(false); }, watchProcs: procs.watch, killProcess: procs.kill,
 };

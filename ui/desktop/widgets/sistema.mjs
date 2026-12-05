@@ -67,6 +67,7 @@ export function render(root, theme, ctx) {
   const board = scr.board || { x: 36, y: 120, w: 1548, h: 596 };
   root.classList.add('sistema');
   root.style.setProperty('--tile', rgba(c.card, ctx.glassMode === 'acrylic' ? 0.86 : 0.92));
+  root.style.setProperty('--tile-solid', rgba(c.card, 0.97));
   root.style.setProperty('--tile-line', rgba(c.cardText, 0.08));
   root.style.setProperty('--track', rgba(c.cardText, 0.1));
   root.style.setProperty('--glow', rgba(c.accent, 0.2));
@@ -124,6 +125,12 @@ export function render(root, theme, ctx) {
     head.append(ico, names);
     b.append(head);
     grade.append(b);
+    // Clique: abre a lista de processos daquele recurso (tipo gerenciador de tarefas).
+    if (ctx.watchProcs) {
+      b.classList.add('clicavel');
+      b.title = 'Ver os processos';
+      b.addEventListener('click', () => openDetail(key));
+    }
     return { el: b, det };
   }
 
@@ -359,6 +366,14 @@ export function render(root, theme, ctx) {
     });
   }
 
+  // ---------- detalhe: processos ----------
+  let detail = null;
+  function openDetail(key) {
+    if (detail) return detail.show(key);
+    detail = procDetail(root, { h, svg, ctx, onClose: () => { detail = null; } });
+    detail.show(key);
+  }
+
   if (!grade.childElementCount) grade.append(h('div', 'sis-vazio', 'Nenhum bloco ligado para esta tela.'));
 
   ctx.onSystem?.((st) => {
@@ -369,4 +384,147 @@ export function render(root, theme, ctx) {
       try { fn(st); } catch (e) { console.error(`Painel do sistema: ${e.message}`); }
     }
   });
+}
+
+// ---------- detalhe dos processos ----------
+// Colunas de cada aba: [campo, título, texto]. A primeira coluna de número é a que ordena no começo.
+const pct = (v) => `${num(v, v < 10 && v > 0 ? 1 : 0)}%`;
+export const DETAIL_TABS = {
+  cpu: { name: 'Processador', cols: [['cpu', 'CPU', pct], ['mem', 'Memória', fmtBytes]] },
+  ram: { name: 'Memória', cols: [['mem', 'Memória', fmtBytes], ['cpu', 'CPU', pct]] },
+  gpu: { name: 'Placa de vídeo', cols: [['gpu', 'GPU', pct], ['gpuMem', 'Memória de vídeo', fmtBytes]] },
+  disco: { name: 'Armazenamento', cols: [['read', 'Leitura', (v) => `${fmtBytes(v)}/s`], ['write', 'Escrita', (v) => `${fmtBytes(v)}/s`]] },
+  rede: { name: 'Rede', cols: [['conns', 'Conexões', (v) => num(v)], ['other', 'Tráfego', (v) => `${fmtBytes(v)}/s`]] },
+};
+
+// Ordena a lista: maior primeiro (ou menor), empate pelo nome.
+export function sortProcs(list, field, desc = true) {
+  return [...(list || [])].sort((a, b) => {
+    const d = field === 'name' ? a.name.localeCompare(b.name, 'pt-BR') : (a[field] || 0) - (b[field] || 0);
+    return (desc ? -d : d) || a.name.localeCompare(b.name, 'pt-BR');
+  });
+}
+
+function procDetail(root, { h, ctx, onClose }) {
+  const box = h('div', 'sis-det');
+  const top = h('div', 'sis-det-topo');
+  const back = h('button', 'sis-det-voltar', '←');
+  back.title = 'Voltar ao painel';
+  const titles = h('div', 'sis-det-titulos');
+  const title = h('div', 'sis-det-titulo', 'Processos');
+  const sub = h('div', 'sis-det-sub', 'Lendo os processos…');
+  titles.append(title, sub);
+  const tabs = h('div', 'sis-det-abas');
+  const tabBtns = {};
+  for (const [k, t] of Object.entries(DETAIL_TABS)) {
+    const b = h('button', '', t.name);
+    b.addEventListener('click', () => show(k));
+    tabBtns[k] = b;
+    tabs.append(b);
+  }
+  top.append(back, titles, tabs);
+  const head = h('div', 'sis-det-linha cab');
+  const body = h('div', 'sis-det-corpo');
+  const note = h('div', 'sis-det-aviso');
+  box.append(top, head, body, note);
+  root.append(box);
+  requestAnimationFrame(() => { box.classList.add('on'); root.classList.add('detalhe'); });
+
+  let tab = 'cpu';
+  let sort = null; // { field, desc }
+  let list = null;
+  const confirming = new Map(); // nome -> timer
+  let noteTimer = null;
+
+  const say = (text, bad = false) => {
+    note.textContent = text;
+    note.classList.toggle('ruim', bad);
+    note.classList.add('on');
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => note.classList.remove('on'), 4000);
+  };
+
+  function header() {
+    const cols = DETAIL_TABS[tab].cols;
+    head.replaceChildren();
+    const mk = (field, label) => {
+      const b = h('button', `sis-det-col${sort.field === field ? ' on' : ''}`, label);
+      if (sort.field === field) b.append(h('span', 'seta', sort.desc ? ' ↓' : ' ↑'));
+      b.addEventListener('click', () => {
+        sort = sort.field === field ? { field, desc: !sort.desc } : { field, desc: field !== 'name' };
+        header();
+        rows();
+      });
+      return b;
+    };
+    head.append(mk('name', 'Nome'), ...cols.map(([f, l]) => mk(f, l)), h('span'));
+  }
+
+  function rows() {
+    if (!list) return;
+    const cols = DETAIL_TABS[tab].cols;
+    const max = Object.fromEntries(cols.map(([f]) => [f, Math.max(1e-9, ...list.map((p) => p[f] || 0))]));
+    const sorted = sortProcs(list, sort.field, sort.desc).slice(0, 120);
+    const frag = root.ownerDocument.createDocumentFragment();
+    for (const p of sorted) {
+      const r = h('div', 'sis-det-linha');
+      const name = h('div', 'sis-det-nome');
+      name.append(h('span', 'n', p.name));
+      if (p.pids.length > 1) name.append(h('span', 'qtd', `×${p.pids.length}`));
+      r.append(name);
+      cols.forEach(([f, , fmt], i) => {
+        const cell = h('div', `sis-det-val${i === 0 ? ' prim' : ''}`);
+        cell.append(h('span', 't', fmt(p[f] || 0)));
+        const bar = h('div', 'sis-barra');
+        const fill = h('i');
+        fill.style.width = `${Math.min(100, ((p[f] || 0) / max[f]) * 100)}%`;
+        bar.append(fill);
+        cell.append(bar);
+        r.append(cell);
+      });
+      const end = h('button', 'sis-det-fim', confirming.has(p.name) ? 'Confirmar?' : 'Finalizar');
+      if (confirming.has(p.name)) end.classList.add('conf');
+      if (p.protected) { end.disabled = true; end.title = 'O Windows precisa deste processo'; }
+      end.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        if (!confirming.has(p.name)) {
+          confirming.set(p.name, setTimeout(() => { confirming.delete(p.name); rows(); }, 4000));
+          return rows();
+        }
+        clearTimeout(confirming.get(p.name));
+        confirming.delete(p.name);
+        const res = await ctx.killProcess(p.name).catch((err) => ({ ok: false, error: err.message }));
+        if (res?.ok) say(`${p.name} finalizado${res.done > 1 ? ` (${res.done} processos)` : ''}.`);
+        else say(res?.error || 'Não deu para finalizar.', true);
+        rows();
+      });
+      r.append(end);
+      frag.append(r);
+    }
+    body.replaceChildren(frag);
+    const total = list.reduce((a, p) => a + p.pids.length, 0);
+    sub.textContent = `${num(list.length)} programas · ${num(total)} processos · atualiza a cada 2 s`;
+  }
+
+  function show(k) {
+    tab = DETAIL_TABS[k] ? k : 'cpu';
+    sort = { field: DETAIL_TABS[tab].cols[0][0], desc: true };
+    for (const [key, b] of Object.entries(tabBtns)) b.classList.toggle('on', key === tab);
+    title.textContent = `Processos · ${DETAIL_TABS[tab].name}`;
+    body.scrollTop = 0;
+    header();
+    rows();
+  }
+
+  const stop = ctx.watchProcs((l) => { list = l; rows(); });
+  const close = () => {
+    stop();
+    for (const t of confirming.values()) clearTimeout(t);
+    box.classList.remove('on');
+    root.classList.remove('detalhe');
+    setTimeout(() => box.remove(), 220);
+    onClose();
+  };
+  back.addEventListener('click', close);
+  return { show };
 }

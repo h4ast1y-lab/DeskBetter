@@ -22,7 +22,7 @@ test('telas extras: painel no mesmo retângulo do painel de vidro, na escala de 
   assert.equal(small.layoutScale, 1280 / 1920);
   assert.equal(small.rect.x, -1280 + 100);
   assert.equal(small.screen.label, 'Tela 3');
-  assert.equal(small.clickThrough, true);
+  assert.equal(small.clickThrough, false);
 });
 
 test('telas extras: "nada" tira a tela; tamanho e lugar do painel valem também', () => {
@@ -78,4 +78,24 @@ test('blocos do painel: padrão com e sem mídia, e o que o usuário arrumou', (
   const out = L.screenCards(displays, 1, { blocks: { midia: true }, media: 'x.mp4' });
   assert.equal(out['tela:2'].screen.grid.midia.w, 470);
   assert.equal(out['tela:2'].screen.media, 'x.mp4');
+});
+
+test('processos: mesmo nome vira uma linha; protegidos não podem ser finalizados', () => {
+  const { aggregate } = require('../src/procs');
+  const list = aggregate([
+    { i: 10, n: 'chrome', c: 5, m: 100, r: 1, w: 2, o: 3, g: 60, gm: 10, k: 2 },
+    { i: 11, n: 'chrome', c: 7.5, m: 50, r: 0, w: 0, o: 0, g: 70, gm: 5, k: 1 },
+    { i: 12, n: 'svchost', c: 0, m: 10, r: 0, w: 0, o: 0, g: 0, gm: 0, k: 0 },
+    { i: 13 }, null,
+  ]);
+  assert.equal(list.length, 2);
+  const c = list.find((p) => p.name === 'chrome');
+  assert.deepEqual(c.pids, [10, 11]);
+  assert.equal(c.cpu, 12.5);
+  assert.equal(c.mem, 150);
+  assert.equal(c.gpu, 100);
+  assert.equal(c.conns, 3);
+  assert.equal(c.protected, false);
+  assert.equal(list.find((p) => p.name === 'svchost').protected, true);
+  assert.deepEqual(aggregate('x'), []);
 });
