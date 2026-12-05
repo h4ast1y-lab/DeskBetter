@@ -2,11 +2,17 @@
 // sessão própria, separada da do Vitral). A barra de cima é uma página local que só fala com este módulo.
 const fs = require('fs');
 const path = require('path');
-const { BrowserWindow, WebContentsView, session, ipcMain, Menu, dialog, shell, clipboard, app } = require('electron');
+const crypto = require('crypto');
+const { BrowserWindow, WebContentsView, session, ipcMain, Menu, dialog, shell, clipboard, app, nativeImage, net } = require('electron');
 const P = require('./privacy');
 const { chromeTheme, folderName } = require('./chromeTheme');
 
-const BAR = 84; // altura das abas + barra de endereço, em pixels
+const BAR = { normal: 84, compact: 72 }; // altura das abas + barra de endereço, em pixels
+const SHIELD = path.join(__dirname, 'shield.js');
+const BIG_LIST_URL = 'https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/light-onlydomains.txt';
+const WEEK = 7 * 24 * 3600 * 1000;
+const LOOK = { bg: 'none', dim: 35, blur: 0, greeting: 'Navegar com calma', marks: true, compact: false, tabs: 'vitral' };
+const PRIVACY = { fingerprint: true, clearOnClose: true, bigList: true, strictDns: false, sleepMin: 10 };
 const PERSIST = 'persist:navegador';
 const PRIVATE = 'navegador-privado'; // sem "persist:": fica só na memória
 const ALLOW_ALWAYS = new Set(['fullscreen', 'clipboard-sanitized-write', 'pointerLock']);
@@ -34,13 +40,41 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
       search: P.SEARCH[raw.search] ? raw.search : 'duckduckgo',
       allow: Array.isArray(raw.allow) ? raw.allow.filter((s) => typeof s === 'string') : [],
       bookmarks: Array.isArray(raw.bookmarks) ? raw.bookmarks.filter((b) => b && P.isWebUrl(b.url)).map((b) => ({ title: String(b.title || b.url).slice(0, 120), url: b.url })) : [],
+      look: cleanLook(raw.look),
+      privacy: cleanPrivacy(raw.privacy),
     };
     return cfg;
   };
   const saveConfig = () => {
     try { fs.writeFileSync(cfgFile(), JSON.stringify(config(), null, 2)); } catch (err) { console.error('[navegador] salvar:', err.message); }
   };
+  const lookDir = () => path.join(app.getPath('userData'), 'navegador');
+  const photoFile = () => path.join(lookDir(), 'fundo.jpg');
   const isAllowed = (url) => config().allow.includes(P.siteOf(P.hostOf(url)));
+
+  const seed = crypto.randomBytes(4).readUInt32LE(0); // muda o ruído anti-fingerprint a cada sessão
+  let bigList = null; // Set com a lista ampliada (HaGeZi Light), carregada sem travar a abertura
+
+  // Lista ampliada de rastreadores: guardada no computador e atualizada uma vez por semana.
+  async function loadBigList() {
+    if (bigList || !config().privacy.bigList) return;
+    bigList = new Set();
+    const file = path.join(lookDir(), 'lista-rastreadores.txt');
+    let stat = null;
+    try { stat = fs.statSync(file); bigList = P.parseDomainList(await fs.promises.readFile(file, 'utf8')); } catch { /* ainda não baixou */ }
+    if (stat && Date.now() - stat.mtimeMs < WEEK) return;
+    try {
+      const r = await net.fetch(BIG_LIST_URL);
+      if (!r.ok) return;
+      const text = await r.text();
+      const set = P.parseDomainList(text);
+      if (set.size < 1000) return; // resposta estranha: fica a lista antiga
+      fs.mkdirSync(lookDir(), { recursive: true });
+      await fs.promises.writeFile(file, text);
+      bigList = set;
+    } catch (err) { console.error('[navegador] lista:', err.message); }
+  }
+  const blockedHost = (host) => P.isTrackerIn(config().privacy.bigList ? bigList : null, host);
 
   const tabOf = (wc) => (wc ? tabs.find((t) => t.view && t.view.webContents === wc) : null);
   const active = () => tabs.find((t) => t.id === activeId) || null;
@@ -61,7 +95,10 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
       }
       const wc = d.webContents;
       const top = wc && !wc.isDestroyed() ? wc.getURL() : '';
-      if (top && !isAllowed(top) && P.isTracker(P.hostOf(d.url)) && P.isThirdParty(d.url, top)) {
+      if (!top || isAllowed(top)) return cb({});
+      // "ping" é o rastreio de cliques em links (hyperlink auditing) e sendBeacon; cspReport manda dados ao site.
+      const spy = d.resourceType === 'ping' || d.resourceType === 'cspReport';
+      if (spy || (P.isThirdParty(d.url, top) && blockedHost(P.hostOf(d.url)))) {
         const tab = tabOf(wc);
         if (tab) { tab.blocked++; push(); }
         return cb({ cancel: true });
@@ -78,7 +115,15 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
     };
     s.webRequest.onBeforeSendHeaders((d, cb) => {
       const h = { ...d.requestHeaders, 'Sec-GPC': '1' };
-      if (thirdParty(d)) for (const k of Object.keys(h)) if (k.toLowerCase() === 'cookie') delete h[k];
+      const third = thirdParty(d);
+      for (const k of Object.keys(h)) {
+        const low = k.toLowerCase();
+        if (P.HIGH_ENTROPY_HINTS.has(low) || (third && low === 'cookie')) delete h[k];
+        else if (low === 'referer') {
+          const r = P.trimReferrer(h[k], d.url);
+          if (r) h[k] = r; else delete h[k];
+        }
+      }
       cb({ requestHeaders: h });
     });
     s.webRequest.onHeadersReceived((d, cb) => {
@@ -89,6 +134,7 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
     });
 
     s.setPermissionCheckHandler((_wc, perm) => ALLOW_ALWAYS.has(perm));
+    s.setDevicePermissionHandler(() => false); // USB, serial, HID: nunca
     s.setPermissionRequestHandler((wc, perm, cb, details) => {
       if (ALLOW_ALWAYS.has(perm)) return cb(true);
       if (!ASK[perm] || !win) return cb(false);
@@ -103,7 +149,7 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
 
   // ---------- abas ----------
   function newTab({ url = null, priv = false, activate = true } = {}) {
-    const tab = { id: nextId++, priv, url: '', title: priv ? 'Aba privada' : 'Nova aba', favicon: null, loading: false, blocked: 0, error: null, fs: false, view: null };
+    const tab = { id: nextId++, priv, url: '', title: priv ? 'Aba privada' : 'Nova aba', favicon: null, loading: false, blocked: 0, error: null, fs: false, view: null, used: Date.now(), sleep: null };
     tabs.push(tab);
     if (url) load(tab, url);
     if (activate) setActive(tab.id);
@@ -116,11 +162,15 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
     const view = new WebContentsView({
       webPreferences: {
         session: webSession(tab.priv), sandbox: true, contextIsolation: true, nodeIntegration: false,
+        // O escudo anti-fingerprint também roda nos iframes (sem Node: continua em sandbox).
+        preload: SHIELD, nodeIntegrationInSubFrames: true,
         webSecurity: true, allowRunningInsecureContent: false, navigateOnDragDrop: false, safeDialogs: true,
+        spellcheck: false, enableWebSQL: false, backgroundThrottling: true,
       },
     });
     view.setBackgroundColor('#ffffff');
     const wc = view.webContents;
+    wc.setWebRTCIPHandlingPolicy('default_public_interface_only'); // chamadas de vídeo sem revelar o IP da rede local
     wc.setWindowOpenHandler(({ url }) => {
       if (P.isWebUrl(url)) newTab({ url, priv: tab.priv });
       return { action: 'deny' };
@@ -170,8 +220,35 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
     } catch { /* sem ícone */ }
   }
 
+  // Aba dormindo: a página sai da memória, mas o histórico de voltar/avançar fica guardado.
+  function sleepTab(tab) {
+    const wc = tab.view?.webContents;
+    if (!wc || tab.id === activeId || !tab.url || tab.error || wc.isCurrentlyAudible()) return;
+    try { tab.sleep = { entries: wc.navigationHistory.getAllEntries(), index: wc.navigationHistory.getActiveIndex() }; } catch { tab.sleep = { entries: null }; }
+    win?.contentView.removeChildView(tab.view);
+    wc.close();
+    tab.view = null;
+    tab.loading = false;
+    push();
+  }
+  function wake(tab) {
+    const saved = tab.sleep;
+    tab.sleep = null;
+    if (!saved?.entries?.length) return load(tab, tab.url);
+    const view = ensureView(tab);
+    view.webContents.navigationHistory.restore({ entries: saved.entries, index: saved.index }).catch(() => load(tab, tab.url));
+  }
+  let sleepTimer = null;
+  function sleepIdleTabs() {
+    const min = config().privacy.sleepMin;
+    if (!min) return;
+    const limit = Date.now() - min * 60000;
+    for (const t of tabs) if (t.view && t.used < limit) sleepTab(t);
+  }
+
   function load(tab, url) {
     if (!P.isWebUrl(url)) return;
+    tab.sleep = null;
     const view = ensureView(tab);
     upgraded.delete(view.webContents.id);
     tab.url = url;
@@ -183,10 +260,14 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
 
   function setActive(id) {
     if (!tabs.some((t) => t.id === id)) return;
+    const prev = active();
+    if (prev) prev.used = Date.now();
     activeId = id;
+    const t = active();
+    t.used = Date.now();
+    if (t.sleep && !t.view) wake(t);
     layout();
     push();
-    const t = active();
     if (t?.view && t.url && !t.error) t.view.webContents.focus();
     else focusAddress();
   }
@@ -213,11 +294,12 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
   function layout() {
     if (!win) return;
     const [w, h] = win.getContentSize();
+    const bar = config().look.compact ? BAR.compact : BAR.normal;
     for (const t of tabs) {
       if (!t.view) continue;
       const show = t.id === activeId && !!t.url && !t.error;
       t.view.setVisible(show);
-      if (show) t.view.setBounds(t.fs ? { x: 0, y: 0, width: w, height: h } : { x: 0, y: BAR, width: w, height: Math.max(0, h - BAR) });
+      if (show) t.view.setBounds(t.fs ? { x: 0, y: 0, width: w, height: h } : { x: 0, y: bar, width: w, height: Math.max(0, h - bar) });
     }
   }
 
@@ -227,7 +309,7 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
     const wc = t?.view?.webContents;
     const hist = wc?.navigationHistory;
     return {
-      tabs: tabs.map(({ id, title, url, favicon, loading, priv, blocked }) => ({ id, title, url, favicon, loading, priv, blocked })),
+      tabs: tabs.map(({ id, title, url, favicon, loading, priv, blocked, sleep }) => ({ id, title, url, favicon, loading, priv, blocked, asleep: !!sleep })),
       active: activeId,
       url: t?.url || '',
       error: t?.error || null,
@@ -238,6 +320,8 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
       bookmarks: config().bookmarks,
       search: P.SEARCH[config().search].name,
       focus: focusBar,
+      privacy: config().privacy,
+      look: { ...config().look, hasPhoto: fs.existsSync(photoFile()) },
     };
   }
   function focusAddress() {
@@ -259,11 +343,69 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
     const t = getTheme();
     return { colors: t?.colors || {}, fonts: t?.fonts || {} };
   }
+  function overlay() {
+    const { colors } = themePayload();
+    try { win.setTitleBarOverlay({ color: '#00000000', symbolColor: colors.text || '#e8e6f0', height: config().look.compact ? 32 : 38 }); } catch { /* sem sobreposição */ }
+  }
   function applyTheme() {
     if (!win) return;
-    const { colors } = themePayload();
-    try { win.setTitleBarOverlay({ color: '#00000000', symbolColor: colors.text || '#e8e6f0', height: 38 }); } catch { /* sem sobreposição */ }
+    overlay();
     win.webContents.send('navegador:theme', themePayload());
+    if (config().look.bg === 'tema') sendBackground();
+  }
+
+  // ---------- fundo da nova aba (foto própria ou papel de parede do tema) ----------
+  // A imagem vai reduzida (no máximo 1920 px, JPEG) para a barra não pesar.
+  function imageData(file) {
+    try {
+      let img = nativeImage.createFromPath(file);
+      if (img.isEmpty()) return null;
+      const { width } = img.getSize();
+      if (width > 1920) img = img.resize({ width: 1920, quality: 'good' });
+      return `data:image/jpeg;base64,${img.toJPEG(82).toString('base64')}`;
+    } catch { return null; }
+  }
+  function background() {
+    const { bg } = config().look;
+    if (bg === 'foto') return imageData(photoFile());
+    if (bg === 'tema') {
+      const prev = getTheme()?.wallpaper?.preview;
+      return prev ? imageData(prev) : null;
+    }
+    return null;
+  }
+  function sendBackground() {
+    if (win && !win.isDestroyed()) win.webContents.send('navegador:background', background());
+  }
+  async function pickPhoto() {
+    const r = await dialog.showOpenDialog(win, { title: 'Foto de fundo', properties: ['openFile'], filters: [{ name: 'Imagens', extensions: ['jpg', 'jpeg', 'png', 'webp', 'bmp'] }] });
+    if (r.canceled || !r.filePaths[0]) return;
+    let img = nativeImage.createFromPath(r.filePaths[0]);
+    if (img.isEmpty()) { dialog.showErrorBox('Navegador Vitral', 'Não deu para abrir essa imagem.'); return; }
+    if (img.getSize().width > 2560) img = img.resize({ width: 2560, quality: 'good' });
+    fs.mkdirSync(lookDir(), { recursive: true });
+    fs.writeFileSync(photoFile(), img.toJPEG(88));
+    setLook({ bg: 'foto' });
+  }
+  function setLook(part) {
+    const c = config();
+    const before = c.look;
+    c.look = cleanLook({ ...before, ...part });
+    saveConfig();
+    if (c.look.compact !== before.compact) { overlay(); layout(); }
+    if (c.look.bg !== before.bg || part.bg === 'foto') sendBackground();
+    push();
+  }
+  function setPrivacy(part) {
+    const c = config();
+    const before = c.privacy;
+    c.privacy = cleanPrivacy({ ...before, ...part });
+    saveConfig();
+    if (c.privacy.bigList && !before.bigList) loadBigList();
+    if (!c.privacy.bigList) bigList = null;
+    if (c.privacy.strictDns !== before.strictDns) configureDns();
+    if (c.privacy.fingerprint !== before.fingerprint) for (const t of tabs) t.view?.webContents.reload();
+    push();
   }
 
   // ---------- comandos ----------
@@ -304,17 +446,21 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
     const i = tabs.findIndex((t) => t.id === activeId);
     setActive(tabs[(i + step + tabs.length) % tabs.length].id);
   }
+  async function wipe(names) {
+    for (const name of names) {
+      const s = session.fromPartition(name);
+      await s.clearStorageData().catch(() => {});
+      await s.clearCache().catch(() => {});
+      await s.clearHostResolverCache().catch(() => {});
+    }
+  }
   async function clearData() {
     const r = await dialog.showMessageBox(win, {
       type: 'warning', buttons: ['Apagar', 'Cancelar'], defaultId: 1, cancelId: 1, noLink: true, title: 'Navegador Vitral',
       message: 'Apagar cookies, logins salvos nos sites e arquivos temporários?', detail: 'Os favoritos ficam.',
     });
     if (r.response !== 0) return;
-    for (const name of [PERSIST, PRIVATE]) {
-      const s = session.fromPartition(name);
-      await s.clearStorageData().catch(() => {});
-      await s.clearCache().catch(() => {});
-    }
+    await wipe([PERSIST, PRIVATE]);
     wcOf()?.reload();
   }
 
@@ -344,6 +490,7 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
       { label: 'Proteção neste site', type: 'checkbox', enabled: !!t?.url, checked: !t?.url || !isAllowed(t.url), click: toggleProtection },
       { label: 'Buscador', submenu: Object.entries(P.SEARCH).map(([id, s]) => ({ label: s.name, type: 'radio', checked: c.search === id, click: () => { c.search = id; saveConfig(); push(); } })) },
       { label: 'Apagar dados de navegação…', click: clearData },
+      { label: 'Personalizar…', click: () => openCustomize() },
       { type: 'separator' },
       { label: 'Aumentar zoom', accelerator: 'Ctrl+=', click: () => zoom(0.5) },
       { label: 'Diminuir zoom', accelerator: 'Ctrl+-', click: () => zoom(-0.5) },
@@ -409,9 +556,9 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
     win = new BrowserWindow({
       width: 1280, height: 840, minWidth: 640, minHeight: 420, show: false,
       title: 'Navegador Vitral', backgroundColor: '#00000000', backgroundMaterial: 'acrylic',
-      titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: colors.text || '#e8e6f0', height: 38 },
+      titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: colors.text || '#e8e6f0', height: config().look.compact ? 32 : 38 },
       ...(icon && fs.existsSync(icon) ? { icon } : {}),
-      webPreferences: { preload, contextIsolation: true, sandbox: true },
+      webPreferences: { preload, contextIsolation: true, sandbox: true, spellcheck: false },
     });
     win.loadFile(path.join(uiDir, 'navegador', 'index.html'));
     win.once('ready-to-show', () => win.show());
@@ -421,13 +568,15 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
     win.webContents.on('before-input-event', (e, input) => { if (handleKey(input)) e.preventDefault(); });
     win.webContents.on('will-navigate', (e) => e.preventDefault());
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    win.webContents.once('did-finish-load', sendBackground);
+    sleepTimer = setInterval(sleepIdleTabs, 60000);
     win.on('closed', () => {
       for (const t of tabs) t.view?.webContents.close();
       tabs = [];
       activeId = null;
       win = null;
-      const s = session.fromPartition(PRIVATE);
-      s.clearStorageData().catch(() => {});
+      clearInterval(sleepTimer);
+      wipe(config().privacy.clearOnClose ? [PERSIST, PRIVATE] : [PRIVATE]);
     });
   }
 
@@ -447,6 +596,9 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
     bookmark: () => toggleBookmark(),
     removeBookmark: (url) => { const c = config(); c.bookmarks = c.bookmarks.filter((b) => b.url !== url); saveConfig(); push(); },
     menu: () => mainMenu(),
+    look: (part) => setLook(part && typeof part === 'object' ? part : {}),
+    privacy: (part) => setPrivacy(part && typeof part === 'object' ? part : {}),
+    photo: () => pickPhoto().catch((err) => dialog.showErrorBox('Navegador Vitral', err.message)),
     insecure: () => {
       const t = active();
       const http = t?.error?.http;
@@ -461,15 +613,40 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
     return name === 'ready' ? out : null;
   });
 
+  // Escudo anti-fingerprint: cada página pergunta, ao carregar, se ele está ligado para ela.
+  ipcMain.on('navegador:shield', (e) => {
+    const tab = tabOf(e.sender);
+    const top = tab ? e.sender.getURL() : '';
+    e.returnValue = { on: !!tab && config().privacy.fingerprint && !(top && isAllowed(top)), seed };
+  });
+
+  function openCustomize() {
+    const t = active();
+    if (!t || t.url) newTab();
+    focusBar = false;
+    win?.webContents.send('navegador:customize');
+  }
+
+  function configureDns() {
+    try {
+      app.configureHostResolver({
+        secureDnsMode: config().privacy.strictDns ? 'secure' : 'automatic',
+        secureDnsServers: ['https://dns.quad9.net/dns-query', 'https://cloudflare-dns.com/dns-query'],
+      });
+    } catch (err) { console.error('[navegador] dns:', err.message); }
+  }
+
   // Abre o navegador (e um endereço, se vier um).
   let dnsDone = false;
-  function open(url = null) {
+  let wiped = null;
+  async function open(url = null) {
+    if (!wiped) wiped = config().privacy.clearOnClose ? wipe([PERSIST, PRIVATE]) : Promise.resolve();
+    await wiped;
     // DNS cifrado (Quad9 e Cloudflare), com volta ao DNS comum se a rede bloquear.
     if (!dnsDone) {
       dnsDone = true;
-      try {
-        app.configureHostResolver({ secureDnsMode: 'automatic', secureDnsServers: ['https://dns.quad9.net/dns-query', 'https://cloudflare-dns.com/dns-query'] });
-      } catch (err) { console.error('[navegador] dns:', err.message); }
+      configureDns();
+      loadBigList();
     }
     if (!win || win.isDestroyed()) {
       createWindow();
@@ -486,7 +663,31 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
     else newTab({ url });
   }
 
+  // Se o Vitral fechou (ou caiu) com o navegador aberto, a limpeza acontece na próxima abertura.
+
   return { open, applyTheme, exportChromeTheme, isOpen: () => !!win };
 }
 
-module.exports = { createBrowser };
+const clamp = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Math.round(Number(v)))) : d);
+function cleanLook(raw = {}) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  return {
+    bg: ['none', 'tema', 'foto'].includes(r.bg) ? r.bg : LOOK.bg,
+    dim: clamp(r.dim, 0, 85, LOOK.dim),
+    blur: clamp(r.blur, 0, 30, LOOK.blur),
+    greeting: typeof r.greeting === 'string' ? r.greeting.slice(0, 60) : LOOK.greeting,
+    marks: r.marks === undefined ? LOOK.marks : !!r.marks,
+    compact: !!r.compact,
+    tabs: r.tabs === 'pilula' ? 'pilula' : 'vitral',
+  };
+}
+function cleanPrivacy(raw = {}) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const bool = (k) => (r[k] === undefined ? PRIVACY[k] : !!r[k]);
+  return {
+    fingerprint: bool('fingerprint'), clearOnClose: bool('clearOnClose'), bigList: bool('bigList'), strictDns: bool('strictDns'),
+    sleepMin: [0, 5, 10, 30].includes(Number(r.sleepMin)) ? Number(r.sleepMin) : PRIVACY.sleepMin,
+  };
+}
+
+module.exports = { createBrowser, cleanLook, cleanPrivacy };

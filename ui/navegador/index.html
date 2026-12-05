@@ -29,12 +29,48 @@
   </nav>
 
   <main class="start" id="start">
+    <div class="bg" id="bg"></div>
     <section class="hero">
       <h1 id="greet">Navegar com calma</h1>
       <form id="bigForm" autocomplete="off"><input id="big" spellcheck="false" placeholder="Buscar"></form>
       <p class="note" id="note"></p>
     </section>
     <section class="marks" id="marks"></section>
+    <button class="custom-btn" id="customBtn" title="Personalizar o navegador"><svg viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h10"/><circle cx="6" cy="4" r="1.4"/><circle cx="10" cy="8" r="1.4"/><circle cx="5" cy="12" r="1.4"/></svg>Personalizar</button>
+
+    <aside class="drawer" id="drawer" hidden>
+      <header><b>Personalizar</b><button class="icon" id="drawerClose" title="Fechar"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></header>
+
+      <h3>Fundo da nova aba</h3>
+      <div class="seg" id="bgSeg">
+        <button data-bg="none">Nenhum</button>
+        <button data-bg="tema">Papel de parede</button>
+        <button data-bg="foto">Minha foto</button>
+      </div>
+      <button class="btn ghost small" id="pickPhoto">Escolher foto…</button>
+      <label class="row">Escurecer <input type="range" id="dim" min="0" max="85"></label>
+      <label class="row">Desfocar <input type="range" id="blur" min="0" max="30"></label>
+
+      <h3>Aparência</h3>
+      <label class="row">Frase <input type="text" id="greeting" maxlength="60" spellcheck="false"></label>
+      <label class="check"><input type="checkbox" id="marksOn"> Mostrar favoritos na nova aba</label>
+      <label class="check"><input type="checkbox" id="compact"> Barra compacta</label>
+      <div class="seg" id="tabsSeg">
+        <button data-tabs="vitral">Abas vitral</button>
+        <button data-tabs="pilula">Abas pílula</button>
+      </div>
+
+      <h3>Privacidade</h3>
+      <label class="check"><input type="checkbox" id="fingerprint"> Proteção contra impressão digital</label>
+      <label class="check"><input type="checkbox" id="bigList"> Lista ampliada de rastreadores (~90 mil)</label>
+      <label class="check"><input type="checkbox" id="clearOnClose"> Apagar cookies e logins ao fechar</label>
+      <label class="check"><input type="checkbox" id="strictDns"> DNS cifrado sempre (pode falhar em redes de empresa)</label>
+
+      <h3>Leveza</h3>
+      <label class="row">Abas paradas dormem depois de
+        <select id="sleepMin"><option value="5">5 min</option><option value="10">10 min</option><option value="30">30 min</option><option value="0">Nunca</option></select>
+      </label>
+    </aside>
   </main>
 
   <main class="error" id="error" hidden>

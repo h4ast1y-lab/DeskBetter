@@ -87,9 +87,47 @@ function cleanNavigation(url, httpOk = new Set()) {
   return changed ? u.href : null;
 }
 
-// O navegador se apresenta como um Chrome comum: sem "Electron" e sem "vitral" no user agent.
-const cleanUserAgent = (ua) => String(ua).replace(/\s(Electron|vitral)\/\S+/gi, '').replace(/\s{2,}/g, ' ').trim();
+// O navegador se apresenta como um Chrome comum: sem "Electron" nem "vitral", e com a versão
+// reduzida (Chrome/140.0.0.0), igual à que o próprio Chrome manda, para todos parecerem iguais.
+const cleanUserAgent = (ua) => String(ua)
+  .replace(/\s(Electron|vitral)\/\S+/gi, '')
+  .replace(/Chrome\/(\d+)[\d.]*/, 'Chrome/$1.0.0.0')
+  .replace(/\s{2,}/g, ' ').trim();
 
+// Client hints que revelam detalhes do computador (versão exata, modelo, arquitetura).
+const HIGH_ENTROPY_HINTS = new Set(['sec-ch-ua-full-version', 'sec-ch-ua-full-version-list', 'sec-ch-ua-platform-version', 'sec-ch-ua-arch', 'sec-ch-ua-bitness', 'sec-ch-ua-model', 'sec-ch-ua-wow64', 'sec-ch-ua-form-factors']);
+
+// Lista grande de domínios (uma por linha, "#" é comentário). Devolve um Set.
+function parseDomainList(text) {
+  const out = new Set();
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const d = line.trim().toLowerCase().replace(/^\*\./, '');
+    if (d && d[0] !== '#' && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d)) out.add(d);
+  }
+  return out;
+}
+
+// true se o domínio ou algum acima dele está no Set.
+function inList(set, host) {
+  if (!set || !set.size) return false;
+  let h = String(host || '').toLowerCase().replace(/\.$/, '');
+  while (h.includes('.')) {
+    if (set.has(h)) return true;
+    h = h.slice(h.indexOf('.') + 1);
+  }
+  return false;
+}
+
+// Referer entre sites diferentes vira só a origem (https://site.com/), nunca o caminho da página.
+function trimReferrer(referrer, reqUrl) {
+  try {
+    const r = new URL(referrer);
+    if (siteOf(r.hostname) === siteOf(hostOf(reqUrl))) return referrer;
+    return `${r.origin}/`;
+  } catch { return null; }
+}
+
+const isTrackerIn = (big, host) => isTracker(host) || inList(big, host);
 const isWebUrl = (url) => /^https?:$/.test((() => { try { return new URL(url).protocol; } catch { return ''; } })());
 
-module.exports = { TRACKERS, SEARCH, isTracker, siteOf, isThirdParty, toNavigation, cleanNavigation, cleanUserAgent, isWebUrl, hostOf };
+module.exports = { TRACKERS, SEARCH, HIGH_ENTROPY_HINTS, parseDomainList, inList, trimReferrer, isTrackerIn, isTracker, siteOf, isThirdParty, toNavigation, cleanNavigation, cleanUserAgent, isWebUrl, hostOf };

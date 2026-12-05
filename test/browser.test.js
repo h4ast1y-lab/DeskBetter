@@ -55,3 +55,20 @@ test('tema do Chrome a partir do tema do Vitral', () => {
   assert.strictEqual(folderName({ name: 'Noite/estrelada' }), 'Vitral - Noiteestrelada');
   assert.ok(chromeTheme({}).theme.colors.frame.length === 3);
 });
+
+test('lista ampliada: leitura e busca por domínio acima', () => {
+  const set = P.parseDomainList('# comentário\nads.exemplo.com\n*.metrics.site.com.br\n\ninvalido\nBAD DOMAIN.com\n');
+  assert.deepStrictEqual([...set].sort(), ['ads.exemplo.com', 'metrics.site.com.br']);
+  assert.ok(P.inList(set, 'x.ads.exemplo.com'));
+  assert.ok(!P.inList(set, 'exemplo.com'));
+  assert.ok(P.isTrackerIn(set, 'a.metrics.site.com.br'));
+  assert.ok(P.isTrackerIn(null, 'doubleclick.net'));
+});
+
+test('referer entre sites vira só a origem; user agent com versão reduzida', () => {
+  assert.strictEqual(P.trimReferrer('https://banco.com.br/conta/123?x=1', 'https://cdn.outro.com/a.js'), 'https://banco.com.br/');
+  assert.strictEqual(P.trimReferrer('https://www.g1.com/n/1', 'https://img.g1.com/f.jpg'), 'https://www.g1.com/n/1');
+  assert.strictEqual(P.trimReferrer('lixo', 'https://a.com/'), null);
+  assert.match(P.cleanUserAgent('Mozilla/5.0 (Windows NT 10.0) Chrome/156.0.8078.129 Electron/45.6.1 Safari/537.36'), /Chrome\/156\.0\.0\.0 Safari/);
+  assert.ok(P.HIGH_ENTROPY_HINTS.has('sec-ch-ua-full-version-list'));
+});

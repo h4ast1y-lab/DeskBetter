@@ -29,8 +29,8 @@ function el(tag, cls, text) {
 function renderTabs(s) {
   const ul = $('tabs');
   ul.replaceChildren(...s.tabs.map((t) => {
-    const li = el('li', `tab${t.id === s.active ? ' on' : ''}${t.priv ? ' priv' : ''}${t.loading ? ' loading' : ''}`);
-    li.title = t.url ? `${t.title}\n${t.url}` : t.title;
+    const li = el('li', `tab${t.id === s.active ? ' on' : ''}${t.priv ? ' priv' : ''}${t.loading ? ' loading' : ''}${t.asleep ? ' asleep' : ''}`);
+    li.title = (t.url ? `${t.title}\n${t.url}` : t.title) + (t.asleep ? '\nDormindo para poupar memória' : '');
     const ico = el('span', 'fav');
     if (t.favicon && !t.loading) { const img = el('img'); img.src = t.favicon; img.alt = ''; ico.append(img); }
     const close = el('button', 'x', '×');
@@ -53,11 +53,32 @@ function renderMarks(s) {
     a.title = `${b.url}\nBotão direito: tirar dos favoritos`;
     return a;
   }));
-  box.hidden = !s.bookmarks.length;
+  box.hidden = !s.bookmarks.length || !s.look.marks;
+}
+
+function renderLook(s) {
+  const L = s.look;
+  document.body.classList.toggle('compact', L.compact);
+  document.body.classList.toggle('pill', L.tabs === 'pilula');
+  document.body.classList.toggle('has-bg', L.bg !== 'none');
+  const r = document.documentElement.style;
+  r.setProperty('--dim', String(L.dim / 100));
+  r.setProperty('--blur', `${L.blur}px`);
+  $('greet').textContent = L.greeting;
+  $('greet').hidden = !L.greeting.trim();
+  for (const b of $('bgSeg').children) b.classList.toggle('on', b.dataset.bg === L.bg);
+  for (const b of $('tabsSeg').children) b.classList.toggle('on', b.dataset.tabs === L.tabs);
+  const set = (id, v) => { if (document.activeElement !== $(id)) $(id)[typeof v === 'boolean' ? 'checked' : 'value'] = v; };
+  set('dim', String(L.dim)); set('blur', String(L.blur)); set('greeting', L.greeting);
+  set('marksOn', L.marks); set('compact', L.compact);
+  const P = s.privacy;
+  set('fingerprint', P.fingerprint); set('bigList', P.bigList); set('clearOnClose', P.clearOnClose); set('strictDns', P.strictDns);
+  set('sleepMin', String(P.sleepMin));
 }
 
 function render(s) {
   state = s;
+  renderLook(s);
   const cur = s.tabs.find((t) => t.id === s.active);
   document.body.classList.toggle('priv', !!cur?.priv);
   renderTabs(s);
@@ -101,6 +122,29 @@ function focusAddress() {
   target.focus();
   target.select();
 }
+
+// ---------- personalizar ----------
+const openDrawer = (open) => { $('drawer').hidden = !open; };
+$('customBtn').onclick = () => openDrawer($('drawer').hidden);
+$('drawerClose').onclick = () => openDrawer(false);
+for (const b of $('bgSeg').children) b.onclick = () => (b.dataset.bg === 'foto' && !state?.look.hasPhoto ? api.cmd('photo') : api.cmd('look', { bg: b.dataset.bg }));
+for (const b of $('tabsSeg').children) b.onclick = () => api.cmd('look', { tabs: b.dataset.tabs });
+$('pickPhoto').onclick = () => api.cmd('photo');
+$('dim').oninput = () => document.documentElement.style.setProperty('--dim', String($('dim').value / 100));
+$('dim').onchange = () => api.cmd('look', { dim: Number($('dim').value) });
+$('blur').oninput = () => document.documentElement.style.setProperty('--blur', `${$('blur').value}px`);
+$('blur').onchange = () => api.cmd('look', { blur: Number($('blur').value) });
+$('greeting').oninput = () => { $('greet').textContent = $('greeting').value; };
+$('greeting').onchange = () => api.cmd('look', { greeting: $('greeting').value });
+$('marksOn').onchange = () => api.cmd('look', { marks: $('marksOn').checked });
+$('compact').onchange = () => api.cmd('look', { compact: $('compact').checked });
+for (const id of ['fingerprint', 'bigList', 'clearOnClose', 'strictDns']) $(id).onchange = () => api.cmd('privacy', { [id]: $(id).checked });
+$('sleepMin').onchange = () => api.cmd('privacy', { sleepMin: Number($('sleepMin').value) });
+api.onCustomize(() => openDrawer(true));
+api.onBackground((img) => {
+  // A imagem vem pronta (data:) do processo principal; aqui só vira fundo.
+  $('bg').style.backgroundImage = img ? `url("${img}")` : '';
+});
 
 $('newTab').onclick = () => api.cmd('newTab');
 $('back').onclick = () => api.cmd('back');
