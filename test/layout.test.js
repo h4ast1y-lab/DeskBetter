@@ -19,12 +19,10 @@ test('referência e cartões conhecidos', () => {
 });
 
 const { cardSpecs } = require('../src/desktop/layout');
-test('cardSpecs: só os widgets ligados, raio escalado', () => {
+test('cardSpecs: só os widgets ligados, raio escalado; o painel não tem janela (fica no palco)', () => {
   const s = cardSpecs({ Painel: true, Relogio: true, Galeria: false, Lateral: true }, 3, { origin: { x: 0, y: 0 }, scale: 0.8 });
-  assert.deepEqual(Object.keys(s).sort(), ['Lateral', 'Painel', 'Relogio']);
+  assert.deepEqual(Object.keys(s).sort(), ['Lateral', 'Relogio']);
   assert.deepEqual(s.Relogio, { rect: { x: 164, y: 112, width: 240, height: 136 }, radius: 20.8, blur: true, clickThrough: false });
-  assert.equal(s.Painel.clickThrough, true);
-  assert.equal(s.Painel.blur, false);
   assert.equal(s.Lateral.rect.height, Math.round((44 + 4 * 62) * 0.8));
 });
 
@@ -104,20 +102,45 @@ test('barra lateral com muitos sites não passa do fim da tela', () => {
   assert.equal(cardRect('Lateral', L1, { links: 5 }).height, 44 + 6 * 62);
 });
 
-const { agendaSpec, AGENDA } = require('../src/desktop/layout');
-test('agenda: janela na área útil, palco no lugar dos cartões', () => {
+const { stageSpec, desktopCards, AGENDA } = require('../src/desktop/layout');
+const ALL = { Painel: true, Lateral: true, Relogio: true, Calendario: true, Saudacao: true, Galeria: true, Player: true };
+test('palco: janela na área útil, transparente e sem cliques, no lugar dos cartões', () => {
   const L = computeLayout({ x: 0, y: 0, width: 2560, height: 1440 });
-  const s = agendaSpec(L, { x: 0, y: 0, width: 2560, height: 1388 }, { Painel: {}, Calendario: {} });
+  const s = stageSpec(L, { x: 0, y: 0, width: 2560, height: 1388 }, ALL);
   assert.deepEqual(s.rect, { x: 0, y: 0, width: 2560, height: 1388 });
-  assert.deepEqual(s.stage, { x: 320, y: 180, scale: 1 });
-  assert.deepEqual(s.from.card, { x: 205, y: 330, width: 300, height: 360, radius: 26 });
-  assert.deepEqual(s.from.panel, { x: 150, y: 110, width: 1620, height: 750, radius: 38 });
-  assert.equal(s.to.card.width, AGENDA.card.w);
+  assert.equal(s.stage, true);
+  assert.equal(s.clickThrough, true);
+  assert.equal(s.blur, false);
+  assert.deepEqual(s.palco.offset, { x: 320, y: 180 });
+  assert.deepEqual(s.palco.calendar, { x: 205, y: 330, width: 300, height: 360, radius: 26 });
+  assert.deepEqual(s.palco.panel, { x: 150, y: 110, width: 1620, height: 750, radius: 38 });
+  assert.equal(s.palco.agenda.card.width, AGENDA.card.w);
 });
-test('agenda: barra de tarefas em cima desloca o palco; sem painel nem calendário', () => {
-  const s = agendaSpec(computeLayout({ x: 0, y: 0, width: 1920, height: 1080 }), { x: 0, y: 48, width: 1920, height: 1032 });
-  assert.deepEqual(s.stage, { x: 0, y: -48, scale: 1 });
-  assert.deepEqual(s.from, { panel: null, card: null });
+test('palco: painel e calendário no lugar exato das janelas arredondadas (125%)', () => {
+  const L = computeLayout({ x: 0, y: 0, width: 1536, height: 864 });
+  const { palco } = stageSpec(L, { x: 0, y: 0, width: 1536, height: 816 }, ALL);
+  const r = cardRect('Calendario', L);
+  assert.deepEqual([palco.calendar.x * 0.8, palco.calendar.y * 0.8, palco.calendar.width * 0.8], [r.x, r.y, r.width]);
+});
+test('palco: barra de tarefas em cima desloca o palco; sem painel nem calendário', () => {
+  const s = stageSpec(computeLayout({ x: 0, y: 0, width: 1920, height: 1080 }), { x: 0, y: 48, width: 1920, height: 1032 });
+  assert.deepEqual(s.palco.offset, { x: 0, y: -48 });
+  assert.equal(s.palco.panel, null);
+  assert.equal(s.palco.calendar, null);
+});
+test('janelas abrem com o acrílico do calendário antes do palco, e o palco existe mesmo sem widgets', () => {
+  const L = computeLayout({ x: 0, y: 0, width: 1920, height: 1080 });
+  const wa = { x: 0, y: 0, width: 1920, height: 1032 };
+  assert.deepEqual(Object.keys(desktopCards(ALL, 2, L, wa)), ['Calendario', 'Palco', 'Lateral', 'Relogio', 'Saudacao', 'Galeria', 'Player']);
+  assert.deepEqual(Object.keys(desktopCards({ ...ALL, Calendario: false }, 2, L, wa))[0], 'Palco');
+  assert.deepEqual(Object.keys(desktopCards(null, 2, L, wa)), ['Palco']);
+  assert.equal(desktopCards({ ...ALL, Painel: false }, 2, L, wa).Palco.palco.panel, null);
+});
+test('agenda: o cartão parado cabe no cartão aberto (os furos do painel ficam sempre cobertos)', () => {
+  const { panel, card } = AGENDA;
+  const p = CARDS.Painel;
+  assert.ok(card.x <= p.x && card.y <= p.y && card.x + card.w >= p.x + p.w && card.y + card.h >= p.y + p.h);
+  assert.ok(panel.x <= card.x);
 });
 test('agenda grande cabe acima da barra de tarefas e dentro do painel', () => {
   const { panel, card } = AGENDA;

@@ -2,7 +2,7 @@
 // Uma página anfitriã invisível abre os cartões; aqui decidimos onde ficam e que vidro usam.
 const { BrowserWindow, screen, nativeTheme } = require('electron');
 const surface = require('./surface');
-const { computeLayout, cardSpecs, boxSpecs, boxCell, agendaSpec: layoutAgenda } = require('./layout');
+const { computeLayout, desktopCards, boxSpecs, boxCell } = require('./layout');
 const { glassMode, isLight } = require('./glass');
 const { createBoxService } = require('./boxService');
 const w32 = require('../native/win32');
@@ -13,7 +13,7 @@ let host = null;
 let ready = null;
 let theme = null; // tema em uso (cores das caixas e dos widgets)
 let mode = 'acrylic';
-let cards = {}; // widgets
+let cards = {}; // widgets e o palco (painel de vidro e calendário)
 let boxCards = {}; // caixas
 let layout = null;
 let boxes = null; // serviço das caixas
@@ -58,18 +58,22 @@ async function publish() {
 }
 
 // Mostra os cartões do tema (ou atualiza os abertos). Com um layout do Rainmeter no tema,
-// os widgets somem, mas as caixas ficam (com as cores do tema).
+// os widgets somem, mas as caixas ficam (com as cores do tema). O palco fica sempre: é nele que a
+// agenda abre.
 async function applyDesktopTheme(t) {
   theme = t;
   layout = currentLayout();
-  const next = widgetsOn(t) ? cardSpecs(t.widgets, (t.links || []).length, layout) : {};
+  const { workArea } = screen.getPrimaryDisplay();
+  const next = desktopCards(widgetsOn(t) ? t.widgets : null, (t.links || []).length, layout, workArea);
   for (const name of Object.keys(cards)) if (!next[name]) surface.forgetCard(name);
   for (const [name, spec] of Object.entries(next)) surface.setCard(name, spec);
   cards = next;
   // O acrílico do Windows segue o tema claro/escuro do app: acompanha a cor do vidro.
   nativeTheme.themeSource = isLight(t.colors.glass) ? 'light' : 'dark';
   await publish();
-  return Object.keys(cards);
+  // Os widgets do tema na tela (o painel é desenhado dentro do palco).
+  const shown = Object.keys(cards).filter((n) => n !== 'Palco');
+  return cards.Palco?.palco.panel ? ['Painel', ...shown] : shown;
 }
 
 const logError = (e) => console.error('[área de trabalho]', e?.message || e);
@@ -95,13 +99,9 @@ async function setProfile(p) {
   send('desktop:profile', profile);
 }
 
-// Janela da agenda (calendário grande): registrada aqui antes de o anfitrião abri-la.
-function agendaSpec() {
-  if (!layout) return null;
-  const spec = layoutAgenda(layout, screen.getPrimaryDisplay().workArea, cards);
-  surface.setCard('Agenda', { rect: spec.rect, radius: 0, blur: false, clickThrough: false, overlay: true });
-  return spec;
-}
+// Agenda (calendário grande): o palco vem para a frente ao abrir e volta para o lugar ao fechar.
+const raiseStage = () => surface.raise('Palco');
+const lowerStage = () => surface.lower('Palco');
 
 // Liga ou desliga as janelas das caixas (a organização continua guardada).
 function setBoxesEnabled(on) {
@@ -157,5 +157,5 @@ const getBoxes = () => (boxes && layout && theme ? boxesPayload() : null);
 
 module.exports = {
   startDesktop, applyDesktopTheme, isHost, currentTheme, getLayout, send, boxService, getBoxes,
-  setBoxesEnabled, setProfile, agendaSpec,
+  setBoxesEnabled, setProfile, raiseStage, lowerStage,
 };

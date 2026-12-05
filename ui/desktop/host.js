@@ -8,10 +8,13 @@ import * as saudacao from './widgets/saudacao.mjs';
 import * as galeria from './widgets/galeria.mjs';
 import * as player from './widgets/player.mjs';
 import * as caixa from './widgets/caixa.mjs';
+import * as palco from './widgets/palco.mjs';
 import * as agenda from './agenda.mjs';
 
+// O painel de vidro e o cartão do calendário são desenhados no palco; a janela "Calendario" é só o
+// acrílico e o clique, por baixo dele.
 const WIDGETS = {
-  Painel: { render() {} },
+  Palco: palco,
   Lateral: lateral,
   Relogio: relogio,
   Calendario: calendario,
@@ -23,6 +26,7 @@ const WIDGETS = {
 const api = window.vitral;
 const open = new Map(); // nome -> { win, glass, timers, media, agenda }
 let current = null; // { theme, glassMode, cards, layout, profile }
+let stage = null; // elementos do palco (palco.mjs): painel, cartão do calendário, escurecimento
 let profile = null; // { name, photo }: chega junto com o tema e também sozinho, quando muda
 let lastMedia = null;
 let queue = Promise.resolve();
@@ -56,13 +60,16 @@ function openCard(name, spec) {
 
 // Cor de fundo de cada cartão. Com acrílico, o Windows já desfoca e clareia/escurece:
 // a película só dá o tom do tema. Sem acrílico, a película fica mais opaca para ler bem.
+// O palco é transparente (desenha o painel e o cartão do calendário por dentro) e a janela do
+// calendário só mostra o acrílico, sem borda: a cor do cartão vem do palco, por cima dela. Sem
+// acrílico, ela fica quase invisível, mas ainda pega o clique.
 function look(name, theme, acrylic) {
   const c = theme.colors;
   const alpha = c.glassAlpha / 255;
   const solid = (a) => (acrylic ? a : Math.min(1, a + (1 - a) * 0.55));
   const edge = rgba(c.glass, Math.min(255, c.glassAlpha + 70) / 255);
-  if (name === 'Painel') return { bg: rgba(c.glass, alpha), edge };
-  if (name === 'Calendario') return { bg: rgba(c.card, acrylic ? 0.72 : 0.94), edge: rgba(c.card, 1) };
+  if (name === 'Palco') return { bg: 'transparent', edge: null };
+  if (name === 'Calendario') return { bg: acrylic ? 'transparent' : 'rgba(0, 0, 0, .004)', edge: null };
   if (name === 'Player') return { bg: rgba('#ffffff', solid(0.55)), edge };
   return { bg: rgba(c.glass, solid(alpha)), edge };
 }
@@ -99,7 +106,7 @@ function paint(name, spec, widget, extra = {}) {
   const card = doc.createElement('div');
   card.className = 'card';
   card.style.background = bg;
-  if (!acrylic) {
+  if (!acrylic && edge) {
     // Sem acrílico a janela é recortada com cantos grandes; a borda acompanha o recorte.
     card.style.borderRadius = `${spec.radius}px`;
     card.style.border = `1.5px solid ${edge}`;
@@ -129,6 +136,11 @@ function paint(name, spec, widget, extra = {}) {
       entry.agenda.push(fn);
     },
     openAgenda: (day) => openAgenda(day),
+    // Mouse em cima da janela do calendário: acende o cartão, que fica no palco.
+    hoverCalendar: (on) => { if (!agenda.isOpen()) stage?.mini.classList.toggle('hover', on); },
+    onStage: (s) => { stage = s; },
+    spec,
+    glassMode,
     profile: profile || { name: 'Você', photo: null },
     ...extra,
   };
@@ -143,6 +155,8 @@ const isBox = (name) => name.startsWith('caixa:');
 const stale = (entry, glass) => entry.glass !== glass || entry.win.closed;
 
 async function apply(payload) {
+  // O palco vai ser redesenhado (ou fechado): uma agenda aberta nele fecha antes, na hora.
+  await agenda.dismiss();
   current = payload;
   if (payload.profile) profile = payload.profile;
   const want = payload.cards || {};
@@ -206,10 +220,37 @@ api.desktop.onProfile((p) => enqueue(() => {
 }));
 
 // ---------- agenda (calendário grande) ----------
+// Janelas que ficam acima do palco na área de trabalho (widgets e caixas), em pixels da tela de
+// referência: quando o palco sobe para abrir a agenda, o painel ganha furos no lugar delas.
+function stageHoles() {
+  const L = current?.layout;
+  if (!L) return [];
+  const acrylic = current.glassMode === 'acrylic';
+  const out = [];
+  const add = (name, spec) => {
+    if (!spec?.rect || !open.has(name)) return;
+    const r = spec.rect;
+    const radius = spec.blur && acrylic ? 8 : spec.radius || 0; // 8: cantos do Windows no acrílico
+    out.push({
+      x: (r.x - L.origin.x) / L.scale,
+      y: (r.y - L.origin.y) / L.scale,
+      width: r.width / L.scale,
+      height: r.height / L.scale,
+      radius: radius / L.scale,
+    });
+  };
+  for (const [name, spec] of Object.entries(current.cards || {})) {
+    if (name !== 'Palco' && name !== 'Calendario') add(name, spec);
+  }
+  for (const [name, spec] of Object.entries(boxesData?.cards || {})) add(name, spec);
+  return out;
+}
+
 function openAgenda(day) {
   if (!current?.theme) return;
-  const realCards = () => ['Painel', 'Calendario'].map((n) => open.get(n)?.win).filter(Boolean);
-  agenda.open({ api: api.desktop, theme: current.theme, day, realCards });
+  const win = open.get('Palco')?.win;
+  if (!stage || !win || win.closed || stage.doc !== win.document) return;
+  agenda.open({ api: api.desktop, theme: current.theme, day, stage, holes: stageHoles });
 }
 api.desktop.onAgendaOpen((day) => openAgenda(day)); // clique no aviso de um lembrete
 api.desktop.onAgendaChanged(() => {

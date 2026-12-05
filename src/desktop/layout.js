@@ -74,10 +74,15 @@ function boxesRow(count, layout) {
   });
 }
 
+// O painel de vidro não tem janela própria: é desenhado no palco (stageSpec), junto com o cartão do
+// calendário, para os dois crescerem ali mesmo quando a agenda abre.
+const IN_STAGE = new Set(['Painel']);
+
 // Opções de janela de cada cartão ligado no tema (em pixels de tela, já na escala).
 function cardSpecs(widgets, links, layout) {
   const out = {};
   for (const [name, c] of Object.entries(CARDS)) {
+    if (IN_STAGE.has(name)) continue;
     if (!widgets || widgets[name] === false || widgets[name] === undefined) continue;
     out[name] = {
       rect: cardRect(name, layout, { links }),
@@ -136,23 +141,56 @@ const AGENDA = {
 
 const refRect = (c) => ({ x: c.x, y: c.y, width: c.w, height: c.h, radius: c.radius });
 
-// A agenda abre numa janela transparente do tamanho da área útil da tela (sem a barra de tarefas).
-// Dentro dela, um "palco" de 1920x1080 na mesma posição e escala dos cartões: as posições de
-// origem (painel e calendário pequenos) e de destino ficam em pixels da tela de referência.
-// shown: os cartões que estão na tela (sem painel ou sem calendário, a animação parte do meio).
-function agendaSpec(layout, workArea, shown = {}) {
+const on = (widgets, name) => !!widgets && widgets[name] !== false && widgets[name] !== undefined;
+
+// Um cartão em pixels da tela de referência, no lugar exato da janela dele (já arredondada).
+function stageRect(name, layout) {
+  const r = cardRect(name, layout);
+  const k = layout.scale;
+  return {
+    x: (r.x - layout.origin.x) / k,
+    y: (r.y - layout.origin.y) / k,
+    width: r.width / k,
+    height: r.height / k,
+    radius: CARDS[name].radius,
+  };
+}
+
+// O palco: janela transparente do tamanho da área útil da tela (sem a barra de tarefas), presa à
+// área de trabalho e que deixa os cliques passarem. Dentro dela, um palco de 1920x1080 na mesma
+// posição e escala dos cartões (offset, em pixels da tela de referência) com o painel de vidro e o
+// cartão do calendário (null quando desligados). Quando a agenda abre, a janela vem para a frente e
+// os dois crescem até o tamanho de agenda.
+function stageSpec(layout, workArea, widgets = null) {
   return {
     rect: { x: workArea.x, y: workArea.y, width: workArea.width, height: workArea.height },
-    stage: { x: layout.origin.x - workArea.x, y: layout.origin.y - workArea.y, scale: layout.scale },
-    from: {
-      panel: shown.Painel ? refRect(CARDS.Painel) : null,
-      card: shown.Calendario ? refRect(CARDS.Calendario) : null,
+    radius: 0,
+    blur: false,
+    clickThrough: true,
+    stage: true,
+    palco: {
+      offset: { x: (layout.origin.x - workArea.x) / layout.scale, y: (layout.origin.y - workArea.y) / layout.scale },
+      panel: on(widgets, 'Painel') ? stageRect('Painel', layout) : null,
+      calendar: on(widgets, 'Calendario') ? stageRect('Calendario', layout) : null,
+      agenda: { panel: refRect(AGENDA.panel), card: refRect(AGENDA.card) },
     },
-    to: { panel: refRect(AGENDA.panel), card: refRect(AGENDA.card) },
+  };
+}
+
+// Todas as janelas da área de trabalho, na ordem em que abrem: o acrílico do calendário, o palco
+// (que precisa ficar por cima dele) e os outros widgets. widgets: null quando o tema não usa os
+// widgets do Vitral (o palco fica, para a agenda abrir pelo aviso de um lembrete).
+function desktopCards(widgets, links, layout, workArea) {
+  const cards = widgets ? cardSpecs(widgets, links, layout) : {};
+  const { Calendario, ...rest } = cards;
+  return {
+    ...(Calendario ? { Calendario } : {}),
+    Palco: stageSpec(layout, workArea, widgets),
+    ...rest,
   };
 }
 
 module.exports = {
   REF, CARDS, BOX, AGENDA, computeLayout, cardRect, boxSlots, boxesRow, lateralHeight, cardSpecs, boxCell, boxSpecs,
-  agendaSpec,
+  stageSpec, desktopCards,
 };

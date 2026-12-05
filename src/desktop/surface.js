@@ -1,11 +1,14 @@
 // Janelas de cartão presas à área de trabalho (resultado do teste em docs/spike-vidro.md):
 // acrílico do sistema definido na criação, cantos do Windows nos cartões com desfoque,
 // recorte arredondado nos sem desfoque, e todas "pertencendo" ao Progman.
+// O palco (spec.stage) é a janela transparente que guarda o painel de vidro e o cartão do
+// calendário. Quando a agenda abre, é ela mesma que vem para a frente (raise) e depois volta para o
+// lugar dela (lower): o painel e o calendário crescem ali, sem cópias numa janela nova.
 // Não exige `electron` nem o módulo nativo no topo, para os testes rodarem em Node puro.
 
-const specs = new Map(); // nome -> { rect, radius, blur, clickThrough, overlay }
+const specs = new Map(); // nome -> { rect, radius, blur, clickThrough, stage }
 const wins = new Map(); // nome -> BrowserWindow (cartões presos à área de trabalho)
-const overlays = new Map(); // nome -> BrowserWindow (agenda aberta, por cima de tudo)
+const lifted = new Map(); // nome -> { prev }: palco na frente (agenda aberta) e quem tinha o foco antes
 let mode = 'acrylic';
 
 const native = () => require('../native/win32');
@@ -22,8 +25,9 @@ function openOptions(spec, glass = mode) {
     minimizable: false, maximizable: false, fullscreenable: false, focusable: false,
     hasShadow: false, backgroundColor: '#00000000',
   };
-  // A agenda aberta recebe o teclado (para escrever tarefas e notas) e fica por cima das janelas.
-  if (spec.overlay) return { ...base, transparent: true, focusable: true };
+  // O palco recebe o teclado quando a agenda abre (para escrever tarefas e notas). Nasce escondido:
+  // só aparece depois de marcado para o Windows nunca ativá-lo sozinho (adopt), senão roubaria o foco.
+  if (spec.stage) return { ...base, transparent: true, focusable: true, show: false };
   return usesAcrylic(spec, glass)
     ? { ...base, transparent: false, backgroundMaterial: 'acrylic' }
     : { ...base, transparent: true };
@@ -34,16 +38,19 @@ function optionsFor(name) {
   return spec ? openOptions(spec) : null;
 }
 
-function applyShape(win, spec) {
+// mouse: false mantém os cliques como estão (palco na frente, com a agenda aberta).
+// O palco não tem recorte: é um retângulo do tamanho da área útil, e trocar a região da janela a cada
+// descida faria o Windows redesenhá-la.
+function applyShape(win, spec, { mouse = true } = {}) {
   const w32 = native();
   const hwnd = w32.hwndOf(win);
-  if (usesAcrylic(spec, mode)) w32.setDwmCorner(hwnd, 'round');
+  if (spec.stage) { /* sem recorte */ } else if (usesAcrylic(spec, mode)) w32.setDwmCorner(hwnd, 'round');
   else {
     const sf = scaleFactor();
     const [w, h] = win.getSize();
     w32.setRoundRegion(hwnd, w * sf, h * sf, (spec.radius || 0) * sf);
   }
-  win.setIgnoreMouseEvents(!!spec.clickThrough);
+  if (mouse) win.setIgnoreMouseEvents(!!spec.clickThrough);
 }
 
 function pin(win) {
@@ -62,16 +69,33 @@ function keepRestored(win, onRestored) {
   }, 0));
 }
 
-// Cartão novo ou que voltou de minimizado fica por cima de tudo. Mandando um a um para o
-// fundo, do último aberto ao primeiro, eles ficam logo acima da área de trabalho (o Windows
-// não deixa passar do Progman, que é o dono) e as caixas continuam acima dos widgets.
-// names vai de baixo para cima (ordem de abertura).
-const bottomOrder = (names) => [...names].reverse();
+// Camadas de baixo para cima: o acrílico do calendário, o palco (painel e cartão do calendário, que
+// precisa ficar por cima do próprio acrílico), os outros widgets e as caixas. Dentro de cada camada,
+// vale a ordem de abertura. names vai na ordem de abertura.
+const LAYERS = { Calendario: 0, Palco: 1 };
+const layerOf = (name) => (name.startsWith('caixa:') ? 3 : LAYERS[name] ?? 2);
+const stackOrder = (names) => names
+  .map((name, i) => ({ name, i }))
+  .sort((a, b) => layerOf(a.name) - layerOf(b.name) || a.i - b.i)
+  .map((e) => e.name);
+// A mesma ordem, de cima para baixo.
+const bottomOrder = (names) => stackOrder(names).reverse();
 
+// Cartão novo ou que voltou de minimizado fica por cima de tudo. O de baixo vai para o fundo (logo
+// acima da área de trabalho: o Windows não deixa passar do Progman, que é o dono) e cada um dos
+// outros vai para logo acima do anterior, numa chamada só: nenhum par que já estava na ordem certa
+// troca de lugar no caminho (o palco nunca passa por baixo do acrílico do calendário).
+// O palco erguido (agenda aberta) fica de fora.
 function restack() {
-  const alive = new Map([...wins].filter(([, w]) => !w.isDestroyed()));
   const w32 = native();
-  for (const name of bottomOrder([...alive.keys()])) w32.sendToBottom(w32.hwndOf(alive.get(name)));
+  const alive = [...wins].filter(([name, w]) => !w.isDestroyed() && !lifted.has(name)).map(([name]) => name);
+  let below = null;
+  for (const name of stackOrder(alive)) {
+    const hwnd = w32.hwndOf(wins.get(name));
+    if (below === null) w32.sendToBottom(hwnd);
+    else w32.placeAbove(hwnd, below);
+    below = hwnd;
+  }
 }
 
 let restackTimer = null;
@@ -87,24 +111,80 @@ function remember(map, name, win) {
   map.set(name, win);
 }
 
-// A agenda não é presa à área de trabalho nem vai para o fundo: aparece na frente e pega o foco.
-function adoptOverlay(win, name) {
-  overlays.set(name, win);
-  win.on('closed', () => { if (overlays.get(name) === win) overlays.delete(name); });
-  win.moveTop();
-  win.focus();
-}
-
 // Chamado no did-create-window: prende a janela e aplica cantos e cliques.
 function adopt(win, name) {
-  if (specs.get(name)?.overlay) return adoptOverlay(win, name);
   remember(wins, name, win);
-  win.on('closed', () => { if (wins.get(name) === win) wins.delete(name); });
+  win.on('closed', () => {
+    if (wins.get(name) !== win) return;
+    wins.delete(name);
+    lifted.delete(name);
+  });
   keepRestored(win, scheduleRestack);
+  const spec = specs.get(name);
+  const w32 = native();
+  if (spec?.stage) w32.setNoActivate(w32.hwndOf(win), true);
+  pin(win);
+  if (spec) applyShape(win, spec);
+  if (spec?.stage) {
+    // Já no lugar certo da pilha antes de aparecer: nem por um instante na frente das janelas.
+    restack();
+    win.showInactive();
+  }
+  scheduleRestack();
+}
+
+// Se a agenda perder o foco e o anfitrião não devolver o palco (um erro no meio do caminho), ele
+// volta sozinho: uma janela que cobre a tela e pega os cliques não pode ficar na frente.
+const rescued = new WeakSet();
+function rescueOnBlur(name, win) {
+  if (rescued.has(win)) return;
+  rescued.add(win);
+  let timer = null;
+  win.on('blur', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (lifted.has(name) && !win.isDestroyed() && !win.isFocused()) lower(name);
+    }, 5000);
+  });
+  win.on('focus', () => clearTimeout(timer));
+}
+
+// A agenda abriu: o palco solta da área de trabalho, vem para a frente, passa a pegar os cliques
+// e recebe o teclado. Guarda quem tinha o foco, para devolver no fim.
+function raise(name) {
+  const win = wins.get(name);
+  if (!win || win.isDestroyed()) return false;
+  const w32 = native();
+  const hwnd = w32.hwndOf(win);
+  if (!lifted.has(name)) lifted.set(name, { prev: w32.foreground() });
+  w32.setOwner(hwnd, 0);
+  w32.setNoActivate(hwnd, false);
+  win.setIgnoreMouseEvents(false);
+  win.moveTop();
+  win.focus();
+  rescueOnBlur(name, win);
+  return true;
+}
+
+// A agenda fechou (a animação já terminou): o foco volta para quem tinha antes (ou para a área de
+// trabalho) e o palco volta para o lugar dele na pilha, deixando os cliques passarem de novo.
+function lower(name) {
+  const info = lifted.get(name);
+  lifted.delete(name);
+  const win = wins.get(name);
+  if (!win || win.isDestroyed()) return;
+  const w32 = native();
+  const hwnd = w32.hwndOf(win);
+  if (win.isFocused()) {
+    const prev = info?.prev;
+    const back = prev && prev !== hwnd && w32.isShown(prev) ? prev : w32.findProgman();
+    if (back) w32.activate(back);
+  }
+  w32.setNoActivate(hwnd, true);
   pin(win);
   const spec = specs.get(name);
   if (spec) applyShape(win, spec);
-  scheduleRestack();
+  restack();
 }
 
 // Registra ou atualiza um cartão. Antes de abrir: guarda as opções; depois: reposiciona.
@@ -114,10 +194,8 @@ function setCard(name, spec) {
   const win = wins.get(name);
   if (win && !win.isDestroyed()) {
     win.setBounds(next.rect);
-    applyShape(win, next);
+    applyShape(win, next, { mouse: !lifted.has(name) });
   }
-  const over = overlays.get(name);
-  if (over && !over.isDestroyed()) over.setBounds(next.rect);
 }
 
 function forgetCard(name) {
@@ -126,9 +204,9 @@ function forgetCard(name) {
 
 // O desenho dos cartões caiu: as janelas antigas ficariam vazias na tela, embaixo das novas.
 function closeAll() {
-  for (const win of [...wins.values(), ...overlays.values()]) if (!win.isDestroyed()) win.destroy();
+  for (const win of wins.values()) if (!win.isDestroyed()) win.destroy();
   wins.clear();
-  overlays.clear();
+  lifted.clear();
 }
 
 const setMode = (m) => { mode = m; };
@@ -149,7 +227,7 @@ function createRepinner({ findProgman, repin }) {
 
 function repinAll() {
   for (const [name, win] of wins) {
-    if (win.isDestroyed()) continue;
+    if (win.isDestroyed() || lifted.has(name)) continue;
     pin(win);
     const spec = specs.get(name);
     if (spec) applyShape(win, spec);
@@ -173,6 +251,6 @@ function startRepinLoop(onRestart) {
 const windowOf = (name) => { const w = wins.get(name); return w && !w.isDestroyed() ? w : undefined; };
 
 module.exports = {
-  keepRestored, bottomOrder, remember, windowOf, openOptions, optionsFor, adopt, setCard, forgetCard, closeAll,
-  setMode, getMode, createRepinner, startRepinLoop, repinAll,
+  keepRestored, stackOrder, bottomOrder, remember, windowOf, openOptions, optionsFor, adopt, setCard, forgetCard,
+  closeAll, raise, lower, setMode, getMode, createRepinner, startRepinLoop, repinAll,
 };

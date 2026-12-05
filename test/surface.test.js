@@ -90,10 +90,18 @@ test('cartão reaberto vai para o fim da ordem de abertura (caixas continuam aci
   assert.deepEqual(bottomOrder([...wins.keys()]), ['caixa:novos', 'Relogio']);
 });
 
-test('agenda aberta: transparente, recebe o teclado, sem acrílico', () => {
-  const o = openOptions({ rect, blur: false, overlay: true }, 'acrylic');
+test('palco: transparente, pode receber o teclado, nasce escondido, sem acrílico', () => {
+  const o = openOptions({ rect, blur: false, stage: true }, 'acrylic');
   assert.equal(o.transparent, true);
   assert.equal(o.focusable, true);
+  assert.equal(o.show, false);
   assert.equal(o.backgroundMaterial, undefined);
   assert.equal(o.skipTaskbar, true);
+});
+
+const { stackOrder } = require('../src/desktop/surface');
+test('pilha: acrílico do calendário, palco, widgets e caixas, seja qual for a ordem de abertura', () => {
+  const names = ['caixa:novos', 'Relogio', 'Palco', 'Galeria', 'Calendario', 'caixa:jogos'];
+  assert.deepEqual(stackOrder(names), ['Calendario', 'Palco', 'Relogio', 'Galeria', 'caixa:novos', 'caixa:jogos']);
+  assert.deepEqual(bottomOrder(names), ['caixa:jogos', 'caixa:novos', 'Galeria', 'Relogio', 'Palco', 'Calendario']);
 });

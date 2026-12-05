@@ -1,5 +1,8 @@
 // Calendário do mês com o dia de hoje destacado na cor de destaque. Dias com tarefas, lembretes
 // ou notas ganham um pontinho (na cor do dia, se o dia tiver uma). Um clique abre a agenda grande.
+// O cartão em si fica no palco (palco.mjs), junto com o painel de vidro, para crescer ali mesmo
+// quando a agenda abre. A janela "Calendario" fica logo abaixo dele: dá o acrílico (o desfoque do
+// Windows) e recebe o mouse, já que o palco deixa os cliques passarem.
 import { monthGrid, monthName } from '../lib/time.mjs';
 import { isoOf, monthSpan, MARK_COLORS } from '../lib/agendaView.mjs';
 
@@ -14,7 +17,7 @@ export function busyDays(days) {
   return out;
 }
 
-// Conteúdo do cartão. Também é desenhado pela agenda, no lugar do cartão, ao abrir e ao fechar.
+// Conteúdo do cartão: mês, dias da semana e dias do mês.
 export function buildMini(doc, now, busy = new Map()) {
   const el = (tag, cls, text) => {
     const e = doc.createElement(tag);
@@ -43,10 +46,10 @@ export function buildMini(doc, now, busy = new Map()) {
   return [el('div', 'mes', monthName(now)), el('hr'), grade, el('div', 'barra'), abrir];
 }
 
-export function render(root, theme, ctx) {
+// Conteúdo do cartão, no palco. Redesenha na virada do dia e quando a agenda muda (pontinhos).
+export function renderMini(root, ctx) {
   const doc = root.ownerDocument;
   root.classList.add('calendario');
-  root.title = 'Abrir a agenda';
   let busy = new Map();
   let shown = '';
   const draw = () => root.replaceChildren(...buildMini(doc, new Date(), busy));
@@ -68,5 +71,13 @@ export function render(root, theme, ctx) {
     refresh();
   });
   ctx.onAgenda?.(refresh);
+}
+
+// Janela do acrílico, por baixo do cartão: o clique abre a agenda e o mouse em cima acende o cartão.
+export function render(root, theme, ctx) {
+  root.classList.add('calendario-alvo');
+  root.title = 'Abrir a agenda';
   root.addEventListener('click', () => ctx.openAgenda?.());
+  root.addEventListener('mouseenter', () => ctx.hoverCalendar?.(true));
+  root.addEventListener('mouseleave', () => ctx.hoverCalendar?.(false));
 }

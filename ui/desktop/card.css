@@ -77,16 +77,18 @@ button {
   background: var(--card-text-line);
   transition: left .25s cubic-bezier(.16, 1, .3, 1), width .25s cubic-bezier(.16, 1, .3, 1), background-color .2s;
 }
-/* O cartão abre a agenda grande: o cursor, o ícone e a barrinha avisam. */
-.calendario { cursor: pointer; }
-.calendario:hover .barra { left: 105px; width: 90px; background: var(--accent); }
+/* O cartão abre a agenda grande: o cursor, o ícone e a barrinha avisam. O cartão fica no palco, que
+   deixa os cliques passarem; quem recebe o mouse é a janela do acrílico, logo abaixo, e ela acende o
+   cartão com a classe "hover". */
+.calendario-alvo { cursor: pointer; }
+.calendario.hover .barra { left: 105px; width: 90px; background: var(--accent); }
 .calendario .abrir {
   position: absolute; right: 18px; top: 20px; width: 26px; height: 26px; display: grid; place-items: center;
   border-radius: 50%; color: var(--card-text-soft); opacity: 0; transform: scale(.7);
   transition: opacity .2s ease, transform .25s cubic-bezier(.16, 1, .3, 1);
 }
 .calendario .abrir svg { width: 15px; height: 15px; }
-.calendario:hover .abrir { opacity: 1; transform: scale(1); }
+.calendario.hover .abrir { opacity: 1; transform: scale(1); }
 /* Dia com tarefas, lembretes ou notas. */
 .calendario .grade span.tem { position: relative; }
 .calendario .grade span.tem::after {
@@ -94,10 +96,35 @@ button {
   border-radius: 50%; background: var(--ponto, var(--accent));
 }
 .calendario .grade span.hoje.tem::after { bottom: -6px; }
-/* Enquanto a agenda está aberta, cópias exatas do painel e do calendário ficam por cima, na janela
-   da agenda, e são elas que crescem: os originais somem. Na hora, sem transição, para a troca não
-   aparecer. (O acrílico do calendário continua, mas fica coberto pela cópia.) */
-body.agenda-aberta .card { opacity: 0; }
+
+/* ---------- palco: painel de vidro e cartão do calendário ----------
+   Janela transparente do tamanho da área útil da tela. Medidas do palco em pixels da tela de
+   referência (1920x1080), escalado junto com os cartões. Cores, tamanhos e sombras vêm de palco.mjs.
+   Com a agenda aberta, a janela vem para a frente e estes mesmos elementos crescem (agenda.mjs). */
+.palco-dim {
+  position: absolute; inset: -4px; opacity: 0; pointer-events: none;
+  background: radial-gradient(120% 95% at 50% 46%, rgba(6, 7, 12, .55), rgba(6, 7, 12, .80));
+}
+.palco { position: absolute; width: 1920px; height: 1080px; pointer-events: none; }
+.palco-painel, .palco-cal, .palco-mini { position: absolute; }
+.palco-mini { pointer-events: none; }
+body.agenda-aberta .palco-dim, body.agenda-aberta .palco-painel, body.agenda-aberta .palco-cal { pointer-events: auto; }
+/* Cada peça na sua própria camada, sempre: na hora em que uma animação começa ou termina, o Chromium
+   não remonta as camadas (era isso que fazia um pedaço da tela sumir por um quadro). */
+.palco-dim, .palco-painel, .palco-cal, .palco-mini { will-change: transform; }
+/* Ao abrir, a janela passa por cima dos outros widgets: o painel ganha furos onde eles estão (--furos,
+   uma imagem com os recortes), para nada mudar na hora em que ela sobe. Os furos ficam nesta camada
+   parada do tamanho do palco, em volta do painel, e não no painel que cresce: a imagem é desenhada uma
+   vez só. O cartão cobre os furos ao crescer. --tapa fecha os furos devagar no fim, depois que a
+   janela volta para baixo. */
+.palco-furos { position: absolute; inset: 0; }
+@property --tapa { syntax: '<number>'; inherits: false; initial-value: 0; }
+.palco-furos.furado {
+  mask-image: var(--furos), linear-gradient(rgb(0 0 0 / var(--tapa)) 0 0);
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+  mask-composite: add;
+}
 
 /* ---------- saudação ---------- */
 .saudacao { padding: 14px 16px 0 0; display: flex; flex-direction: column; align-items: flex-end; }

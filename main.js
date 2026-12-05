@@ -335,7 +335,8 @@ function registerDesktopIpc() {
   });
   // Clique na pílula da saudação: abre o editor na aba Perfil.
   ipcMain.handle('desktop:openProfile', (e) => { if (fromHost(e)) openEditorTab({ tab: 'perfil' }); });
-  ipcMain.handle('agenda:spec', (e) => (fromHost(e) ? desktop.agendaSpec() : null));
+  ipcMain.handle('agenda:raise', (e) => (fromHost(e) ? desktop.raiseStage() : false));
+  ipcMain.handle('agenda:lower', (e) => { if (fromHost(e)) desktop.lowerStage(); });
   ipcMain.handle('agenda:range', (e, from, to) => (fromHost(e) && agenda ? agenda.range(from, to) : {}));
   ipcMain.handle('agenda:update', (e, op) => (fromHost(e) && agenda ? agenda.update(op) : { ok: false, error: 'Agenda indisponível' }));
   registerBoxIpc(fromHost);

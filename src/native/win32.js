@@ -22,6 +22,10 @@ const WINCOMPATTRDATA = koffi.struct('WINCOMPATTRDATA', {
 const FindWindowW = user32.func('intptr_t __stdcall FindWindowW(const char16_t *cls, const char16_t *name)');
 const FindWindowExW = user32.func('intptr_t __stdcall FindWindowExW(intptr_t parent, intptr_t after, const char16_t *cls, const char16_t *name)');
 const SetWindowLongPtrW = user32.func('intptr_t __stdcall SetWindowLongPtrW(intptr_t hwnd, int index, intptr_t value)');
+const GetWindowLongPtrW = user32.func('intptr_t __stdcall GetWindowLongPtrW(intptr_t hwnd, int index)');
+const GetWindow = user32.func('intptr_t __stdcall GetWindow(intptr_t hwnd, uint32_t cmd)');
+const GetForegroundWindow = user32.func('intptr_t __stdcall GetForegroundWindow()');
+const SetForegroundWindow = user32.func('bool __stdcall SetForegroundWindow(intptr_t hwnd)');
 const SetWindowPos = user32.func('bool __stdcall SetWindowPos(intptr_t hwnd, intptr_t after, int x, int y, int cx, int cy, uint32_t flags)');
 const SetWindowCompositionAttribute = user32.func('bool __stdcall SetWindowCompositionAttribute(intptr_t hwnd, WINCOMPATTRDATA *data)');
 const SetWindowRgn = user32.func('int __stdcall SetWindowRgn(intptr_t hwnd, intptr_t rgn, bool redraw)');
@@ -33,6 +37,10 @@ const CreateRoundRectRgn = gdi32.func('intptr_t __stdcall CreateRoundRectRgn(int
 const RegGetValueW = advapi32.func('int32_t __stdcall RegGetValueW(intptr_t hkey, const char16_t *subKey, const char16_t *value, uint32_t flags, void *type, _Out_ uint32_t *data, _Inout_ uint32_t *size)');
 
 const GWLP_HWNDPARENT = -8;
+const GWL_EXSTYLE = -20;
+const WS_EX_NOACTIVATE = 0x08000000;
+const GW_HWNDPREV = 3;
+const HWND_TOP = 0;
 const HWND_BOTTOM = 1;
 const SWP_NOSIZE = 0x1;
 const SWP_NOMOVE = 0x2;
@@ -65,6 +73,26 @@ function setOwner(hwnd, owner) {
 function sendToBottom(hwnd) {
   SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
 }
+
+// Põe a janela logo acima de outra (entre ela e a que estava em cima dela), numa chamada só:
+// nenhuma outra janela troca de lugar no caminho.
+function placeAbove(hwnd, below) {
+  const prev = big(GetWindow(below, GW_HWNDPREV));
+  if (prev === big(hwnd)) return;
+  SetWindowPos(hwnd, prev === 0n ? HWND_TOP : prev, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+}
+
+// Janela que o Windows nunca ativa sozinho (clique, fechar outra janela). Ela ainda pode ser
+// ativada pelo próprio Vitral, depois de liberada.
+function setNoActivate(hwnd, on) {
+  const ex = Number(GetWindowLongPtrW(hwnd, GWL_EXSTYLE));
+  const next = on ? ex | WS_EX_NOACTIVATE : ex & ~WS_EX_NOACTIVATE;
+  if (next !== ex) SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
+}
+
+const foreground = () => orNull(GetForegroundWindow());
+const activate = (hwnd) => SetForegroundWindow(hwnd);
+const isShown = (hwnd) => !!hwnd && IsWindow(hwnd) && IsWindowVisible(hwnd);
 
 // state: 0 = nenhum, 3 = desfoque, 4 = acrílico. abgr: cor da película (alfa no byte alto).
 function setAccent(hwnd, state, abgr = 0) {
@@ -122,6 +150,6 @@ function isTransparencyEnabled() {
 const isWindow = (hwnd) => IsWindow(hwnd);
 
 module.exports = {
-  hwndOf, findProgman, setOwner, sendToBottom, setAccent, setRoundRegion, setDwmCorner,
+  hwndOf, findProgman, setOwner, sendToBottom, placeAbove, setNoActivate, foreground, activate, isShown, setAccent, setRoundRegion, setDwmCorner,
   findDefView, areDesktopIconsVisible, setDesktopIconsVisible, isTransparencyEnabled, isWindow,
 };

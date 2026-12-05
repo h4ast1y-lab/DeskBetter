@@ -1,9 +1,10 @@
-// Calendário grande (agenda). Abre numa janela transparente do tamanho da área útil da tela, por cima
-// dos cartões. A animação parte de cópias exatas do painel de vidro e do calendário pequeno: o painel
-// cresce, o calendário se expande até ocupar o painel e o resto da tela escurece. Fechar faz o caminho
-// de volta e devolve a tela como estava. O anfitrião (host.js) desenha tudo daqui, como nos cartões.
+// Calendário grande (agenda). Abre no palco (widgets/palco.mjs): a janela transparente que já guarda o
+// painel de vidro e o cartão do calendário vem para a frente, e são esses mesmos elementos que crescem.
+// Nada é copiado: o painel cresce, o cartão se expande até ocupar o painel, o conteúdo pequeno do
+// calendário se desfaz, a agenda entra por cima e o resto da tela escurece. Fechar faz o caminho de
+// volta, devolve a janela para o lugar dela e a tela fica como estava.
 import { rgba, isLight } from './lib/color.mjs';
-import { buildMini, busyDays } from './widgets/calendario.mjs';
+import { geometry, looks } from './widgets/palco.mjs';
 import * as V from './lib/agendaView.mjs';
 
 const EASE = {
@@ -37,63 +38,56 @@ const PLACEHOLDER = {
   nota: (d) => `Escreva uma nota para ${d}`,
 };
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-let session = null; // agenda aberta ou abrindo
+let session = null; // agenda aberta, abrindo ou fechando
 
-// day: 'aaaa-mm-dd' para abrir já nesse dia (aviso de lembrete). realCards(): as janelas do painel e do calendário pequeno.
-export async function open({ api, theme, day, realCards }) {
+export const isOpen = () => !!session;
+
+// day: 'aaaa-mm-dd' para abrir já nesse dia (aviso de lembrete).
+// stage: elementos do palco (palco.mjs). holes(): janelas acima do palco, em pixels da tela de
+// referência (host.js).
+export async function open({ api, theme, day, stage, holes }) {
   if (session) {
     session.reveal?.(day);
     return;
   }
-  const mine = { reveal: null };
+  const mine = { reveal: null, dismiss: null };
   session = mine;
   const forget = () => { if (session === mine) session = null; };
   try {
-    const spec = await api.agendaSpec();
-    if (!spec) throw new Error('a área de trabalho ainda não está pronta');
-    const win = await openWindow(spec.rect);
-    const agenda = await mount(win, spec, { api, theme, day: ISO.test(day || '') ? day : null, realCards, onClosed: forget });
-    mine.reveal = agenda.reveal;
+    await mount(stage, { api, theme, day: ISO.test(day || '') ? day : null, holes, mine, onClosed: forget });
   } catch (e) {
     console.error(`Agenda: ${e.message}`);
+    await mine.dismiss?.().catch(() => {});
     forget();
   }
 }
 
-function openWindow(r) {
-  return new Promise((resolve, reject) => {
-    const win = window.open('card.html', 'Agenda', `left=${r.x},top=${r.y},width=${r.width},height=${r.height}`);
-    if (!win) return reject(new Error('a janela não abriu'));
-    const done = () => { clearTimeout(timer); resolve(win); };
-    const timer = setTimeout(done, 5000);
-    win.addEventListener('load', done, { once: true });
-  });
+// Fecha na hora, sem animação: o palco vai ser redesenhado ou fechado.
+export async function dismiss() {
+  await session?.dismiss?.();
 }
 
 function addStyles(doc) {
+  if (doc.querySelector('link[data-agenda]')) return Promise.resolve();
   return new Promise((resolve) => {
     const link = doc.createElement('link');
     link.rel = 'stylesheet';
     link.href = 'agenda.css';
+    link.dataset.agenda = '';
     link.onload = link.onerror = () => resolve();
     doc.head.append(link);
   });
 }
 
-function setVars(doc, theme) {
+// Cores da agenda, só dentro dela (o palco continua com as dos cartões).
+function setVars(el, theme) {
   const c = theme.colors;
   const vars = {
-    '--font': `'${theme.fonts.text}'`,
     '--accent': c.accent,
     '--accent-text': isLight(c.accent) ? '#1e1e2a' : '#ffffff',
     '--accent-soft': rgba(c.accent, 0.2),
     '--accent-line': rgba(c.accent, 0.6),
-    '--card-text': c.cardText,
-    '--card-text-soft': rgba(c.cardText, 0.6),
-    '--card-text-line': rgba(c.cardText, 0.47),
-    '--ag-card': rgba(c.card, 0.98),
     '--ink': c.cardText,
     '--ink-2': rgba(c.cardText, 0.66),
     '--ink-3': rgba(c.cardText, 0.4),
@@ -101,27 +95,34 @@ function setVars(doc, theme) {
     '--fill': rgba(c.cardText, 0.05),
     '--fill-2': rgba(c.cardText, 0.09),
     '--fill-3': rgba(c.cardText, 0.15),
-    '--glass': rgba(c.glass, c.glassAlpha / 255),
-    '--glass-edge': rgba(c.glass, Math.min(255, c.glassAlpha + 70) / 255),
   };
-  const root = doc.documentElement.style;
-  for (const [k, v] of Object.entries(vars)) root.setProperty(k, v);
+  for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v);
 }
 
-// Campos de hora e barras de rolagem no claro ou no escuro, conforme o cartão. Só no cartão: na raiz,
-// o Chromium pinta o fundo da página inteira e a tela ficaria escura de uma vez.
+// Campos de hora e barras de rolagem no claro ou no escuro, conforme o cartão.
 const schemeOf = (theme) => (isLight(theme.colors.card) ? 'light' : 'dark');
 
-// Retângulos em pixels da tela de referência: { x, y, width, height, radius }.
-const box = (r) => ({ left: `${r.x}px`, top: `${r.y}px`, width: `${r.width}px`, height: `${r.height}px`, borderRadius: `${r.radius}px` });
-const shrink = (r, k) => ({ x: r.x + (r.width * (1 - k)) / 2, y: r.y + (r.height * (1 - k)) / 2, width: r.width * k, height: r.height * k, radius: r.radius });
-const grow = (r, px) => ({ x: r.x - px, y: r.y - px, width: r.width + 2 * px, height: r.height + 2 * px, radius: r.radius + px });
+// Furos do painel, numa imagem do tamanho do palco (a camada parada em volta do painel, card.css):
+// no lugar dos widgets e das caixas, só dentro do painel parado (fora dele, o painel que cresce passa
+// por cima normalmente). O cartão cobre todos eles quando termina de crescer.
+function holesMask(holes, clip) {
+  const rect = (r) => `<rect x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}" rx="${r.radius}"/>`;
+  const W = 1920;
+  const H = 1080;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>`
+    + `<clipPath id="c">${rect(clip)}</clipPath>`
+    + `<mask id="m"><rect width="${W}" height="${H}" fill="#fff"/><g clip-path="url(#c)" fill="#000">${holes.map(rect).join('')}</g></mask>`
+    + `</defs><rect width="${W}" height="${H}" fill="#fff" mask="url(#m)"/></svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
 
-async function mount(win, spec, { api, theme, day, realCards, onClosed }) {
-  const doc = win.document;
+async function mount(stage, { api, theme, day, holes, mine, onClosed }) {
+  const { win, doc, dim, furos, panel, card, mini, palco, scale } = stage;
   const T = win.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.35 : 1;
+  // Tudo que a agenda liga no palco (que continua existindo depois dela) sai junto no fim.
+  const life = new AbortController();
+  const live = { signal: life.signal };
   await addStyles(doc);
-  setVars(doc, theme);
 
   const h = (tag, cls, content, attrs) => {
     const e = doc.createElement(tag);
@@ -164,30 +165,15 @@ async function mount(win, spec, { api, theme, day, realCards, onClosed }) {
     st.days = await range(from, to);
   };
   const loadYear = async () => { st.yearDays = await range(`${st.year}-01-01`, `${st.year}-12-31`); };
-  const loadMini = async () => {
-    const now = new Date();
-    const { from, to } = V.monthSpan(now.getFullYear(), now.getMonth());
-    return busyDays(await range(from, to));
-  };
 
   // ---------- estrutura ----------
-  const dim = h('div', 'ag-dim');
-  const stage = h('div', 'ag-stage');
-  Object.assign(stage.style, { left: `${spec.stage.x}px`, top: `${spec.stage.y}px`, transform: `scale(${spec.stage.scale})` });
-  const panel = h('div', 'ag-panel');
-  const card = h('div', 'ag-card');
-  const mini = h('div', 'calendario ag-mini');
+  // O conteúdo da agenda fica por cima do cartão do calendário, já no tamanho final: o cartão cresce
+  // por baixo dele e o conteúdo entra quando o cartão chega.
+  const to = palco.agenda;
   const big = h('div', 'ag-big');
   big.style.colorScheme = schemeOf(theme);
-  stage.append(panel, card, mini, big);
-  doc.body.classList.add('ag-body');
-  doc.body.replaceChildren(dim, stage);
-
-  const hasCard = !!spec.from.card;
-  const hasPanel = !!spec.from.panel;
-  const to = spec.to;
-  const fromCard = spec.from.card || shrink(to.card, 0.5);
-  const fromPanel = spec.from.panel || grow(fromCard, 30);
+  setVars(big, theme);
+  Object.assign(big.style, geometry(to.card));
 
   // Cabeçalho: mês e ano (clicar mostra o ano inteiro), setas e "Hoje".
   const monthBtn = h('button', 'ag-month', '', { title: 'Ver o ano inteiro' });
@@ -385,8 +371,7 @@ async function mount(win, spec, { api, theme, day, realCards, onClosed }) {
     if (from) {
       const a = from.getBoundingClientRect();
       const b = viewBox.getBoundingClientRect();
-      const s = spec.stage.scale;
-      origin = `${(a.left + a.width / 2 - b.left) / s}px ${(a.top + a.height / 2 - b.top) / s}px`;
+      origin = `${(a.left + a.width / 2 - b.left) / scale}px ${(a.top + a.height / 2 - b.top) / scale}px`;
     }
     swapView(monthView(), 'in', 0, origin);
     updateHead();
@@ -712,24 +697,56 @@ async function mount(win, spec, { api, theme, day, realCards, onClosed }) {
       e.preventDefault();
       input.focus();
     }
-  });
+  }, live);
 
   closeBtn.addEventListener('click', () => close());
-  dim.addEventListener('click', () => close());
+  dim.addEventListener('click', () => close(), live);
   // Clicou em outra janela (ou na barra de tarefas): a agenda fecha, como um menu.
-  win.addEventListener('focus', () => { st.hadFocus = true; });
+  win.addEventListener('focus', () => { st.hadFocus = true; }, live);
   win.addEventListener('blur', () => setTimeout(() => {
     if (st.hadFocus && !doc.hasFocus()) close();
-  }, 120));
+  }, 120), live);
 
   // ---------- abrir e fechar ----------
-  // As cópias do painel e do calendário assumem o lugar dos originais (que somem) e devolvem no fim.
-  // Espera a janela da agenda pintar duas vezes, para a cópia já estar na tela quando o original sumir.
-  const hideReal = (on) => {
-    for (const w of realCards?.() || []) if (!w.closed) w.document?.body?.classList.toggle('agenda-aberta', on);
+  // O palco fica na área de trabalho, embaixo dos outros widgets. Para a agenda, a janela dele vem
+  // para a frente (agendaRaise) e o painel e o cartão do calendário crescem ali mesmo; ao fechar,
+  // eles voltam exatamente ao que eram e a janela volta para o lugar (agendaLower). As animações que
+  // seguram a agenda aberta (held) são soltas no fim: o que fica é o estilo de sempre deles.
+  const look = looks(theme, { acrylic: stage.acrylic, scale });
+  const GEO = ['left', 'top', 'width', 'height', 'borderRadius'];
+  const read = (el, props) => {
+    const cs = win.getComputedStyle(el);
+    return Object.fromEntries(props.map((p) => [p, cs[p]]));
   };
-  const painted = () => new Promise((r) => win.requestAnimationFrame(() => win.requestAnimationFrame(r)));
+  const pick = (o, props) => Object.fromEntries(props.map((p) => [p, o[p]]));
+  const rest = {
+    panel: read(panel, [...GEO, 'boxShadow', 'opacity']),
+    card: read(card, [...GEO, 'backgroundColor', 'boxShadow', 'opacity']),
+  };
 
+  // Antes de a janela passar à frente dos widgets, o painel ganha furos no lugar deles: na hora da
+  // subida nada muda na tela. O cartão cobre os furos ao crescer e os descobre ao voltar.
+  const holeList = stage.panelOn ? holes?.() || [] : [];
+  const furado = holeList.length > 0;
+
+  const held = [];
+  const hold = (el, keyframes, o) => {
+    const a = play(el, keyframes, { fill: 'both', ...o });
+    held.push(a);
+    return a;
+  };
+  // Dois quadros só garantem que a mudança foi entregue ao compositor, não que já está na tela: para os
+  // furos, espera mais uns quadros e um respiro (senão a janela pode subir com o painel ainda inteiro e
+  // escurecer os widgets por um quadro).
+  const frame = () => new Promise((r) => win.requestAnimationFrame(r));
+  const painted = async (n = 2, ms = 0) => {
+    for (let i = 0; i < n; i++) await frame();
+    if (ms) await new Promise((r) => win.setTimeout(r, ms));
+  };
+  const settle = (anims) => Promise.all(anims.map((a) => a.finished.catch(() => {})));
+
+  // Só deslocamento e opacidade, nunca escala: escala obriga o Chromium a redesenhar a camada no meio
+  // da animação, e o quadro sai sem ela (a peça pisca).
   function entrance(base, anims) {
     const add = (el, kf, o) => anims.push(play(el, kf, { ...o, delay: base + (o.delay || 0) }));
     [...head.children].forEach((el, i) => add(el, [{ opacity: 0, transform: 'translateY(20px)' }, { opacity: 1, transform: 'none' }], { duration: 620, delay: i * 70, easing: EASE.out }));
@@ -737,60 +754,87 @@ async function mount(win, spec, { api, theme, day, realCards, onClosed }) {
     viewBox.querySelectorAll('.ag-cell').forEach((el, i) => {
       const r = Math.floor(i / 7);
       const c = i % 7;
-      add(el, [{ opacity: 0, transform: 'translateY(16px) scale(.92)' }, { opacity: 1, transform: 'none' }], { duration: 640, delay: 110 + (r + c) * 18, easing: EASE.out });
+      add(el, [{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], { duration: 640, delay: 110 + (r + c) * 18, easing: EASE.out });
     });
-    add(big.querySelector('.ag-sep'), [{ opacity: 0, transform: 'scaleY(0)' }, { opacity: 1, transform: 'none' }], { duration: 700, delay: 120, easing: EASE.out });
+    add(big.querySelector('.ag-sep'), [{ opacity: 0, clipPath: 'inset(50% 0 50% 0)' }, { opacity: 1, clipPath: 'inset(0 0 0 0)' }], { duration: 700, delay: 120, easing: EASE.out });
     [...right.children].forEach((el, i) => add(el, [{ opacity: 0, transform: 'translateX(36px)' }, { opacity: 1, transform: 'none' }], { duration: 640, delay: 170 + i * 60, easing: EASE.out }));
-    add(closeBtn, [{ opacity: 0, transform: 'scale(.4) rotate(-90deg)' }, { opacity: 1, transform: 'none' }], { duration: 620, delay: 300, easing: EASE.back });
+    add(closeBtn, [{ opacity: 0, transform: 'rotate(-90deg)' }, { opacity: 1, transform: 'none' }], { duration: 620, delay: 300, easing: EASE.back });
   }
 
   async function animateOpen() {
-    Object.assign(panel.style, box(to.panel));
-    Object.assign(card.style, box(to.card));
-    Object.assign(big.style, box(to.card));
-    Object.assign(mini.style, box(fromCard));
     const anims = [];
-    const add = (el, kf, o) => anims.push(play(el, kf, o));
+    const add = (el, kf, o) => anims.push(hold(el, kf, o));
     add(dim, [{ opacity: 0 }, { opacity: 1 }], { duration: 620, easing: EASE.soft });
-    // Painel e calendário de verdade na tela: as cópias começam iguais a eles. Sem eles, surgem do meio.
-    if (!hasPanel) add(panel, [{ opacity: 0 }, { opacity: 1 }], { duration: 480, easing: EASE.soft });
-    add(panel, [box(fromPanel), box(to.panel)], { duration: 980, delay: 50, easing: EASE.out });
-    if (!hasCard) add(card, [{ opacity: 0 }, { opacity: 1 }], { duration: 360, easing: EASE.soft });
-    add(card, [box(fromCard), box(to.card)], { duration: 1000, delay: 110, easing: EASE.out });
-    if (hasCard) {
+    // O painel cresce (os furos ficam parados na camada em volta dele).
+    add(panel, [pick(rest.panel, [...GEO, 'boxShadow']), { ...geometry(to.panel), boxShadow: look.panel.open.boxShadow }], { duration: 980, delay: 50, easing: EASE.out });
+    if (!stage.panelOn) add(panel, [{ opacity: 0 }, { opacity: 1 }], { duration: 480, easing: EASE.soft });
+    // O cartão fica quase opaco logo no começo, antes de sair de cima do acrílico (que não se mexe):
+    // assim não aparece a diferença entre a parte desfocada e a que já passou dela.
+    add(card, [pick(rest.card, ['backgroundColor']), { backgroundColor: look.card.open.backgroundColor }], { duration: 240, easing: EASE.soft });
+    add(card, [pick(rest.card, ['boxShadow']), { boxShadow: look.card.open.boxShadow }], { duration: 700, delay: 80, easing: EASE.soft });
+    add(card, [pick(rest.card, GEO), geometry(to.card)], { duration: 1000, delay: 110, easing: EASE.out });
+    if (!stage.cardOn) add(card, [{ opacity: 0 }, { opacity: 1 }], { duration: 360, easing: EASE.soft });
+    // O conteúdo pequeno do calendário se desfaz no lugar enquanto o cartão cresce em volta dele.
+    if (stage.cardOn) {
       add(mini, [
         { opacity: 1, transform: 'none', filter: 'blur(0px)' },
-        { opacity: 0, transform: 'scale(1.08)', filter: 'blur(10px)' },
-      ], { duration: 320, delay: 120, easing: EASE.soft, fill: 'both' });
-    } else {
-      mini.style.visibility = 'hidden';
+        { opacity: 0, transform: 'none', filter: 'blur(8px)' },
+      ], { duration: 320, delay: 60, easing: EASE.soft });
     }
     entrance(400, anims);
-    painted().then(() => hideReal(true));
-    await Promise.all(anims.map((a) => a.finished.catch(() => {})));
+    await settle(anims);
   }
 
   async function animateClose() {
-    const anims = [];
-    const add = (el, kf, o) => anims.push(play(el, kf, { fill: 'forwards', ...o }));
-    // Se ainda houver algo entrando, para no lugar antes de começar a fechar.
+    // Se ainda houver algo entrando, termina no lugar; o resto volta de onde está agora.
     big.getAnimations({ subtree: true }).forEach((a) => a.finish());
-    add(big, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.97)' }], { duration: 220, easing: EASE.soft });
-    add(card, [box(to.card), box(fromCard)], { duration: 640, delay: 100, easing: EASE.inOut });
-    add(panel, [box(to.panel), box(fromPanel)], { duration: 680, delay: 70, easing: EASE.inOut });
-    if (hasCard) {
-      mini.replaceChildren(...buildMini(doc, new Date(), await loadMini()));
-      mini.getAnimations().forEach((a) => a.cancel());
-      add(mini, [{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 300, delay: 520, easing: EASE.out, fill: 'both' });
-    } else {
-      add(card, [{ opacity: 1 }, { opacity: 0 }], { duration: 320, delay: 420, easing: EASE.soft });
-    }
-    add(dim, [{ opacity: 1 }, { opacity: 0 }], { duration: 460, delay: 380, easing: EASE.soft });
-    if (!hasPanel) add(panel, [{ opacity: 1 }, { opacity: 0 }], { duration: 460, delay: 380, easing: EASE.soft });
-    await Promise.all(anims.map((a) => a.finished.catch(() => {})));
-    // As cópias estão de novo no lugar dos originais: eles voltam e a janela da agenda fecha por cima.
-    hideReal(false);
-    await wait(60);
+    const now = {
+      panel: read(panel, [...GEO, 'boxShadow', 'opacity']),
+      card: read(card, [...GEO, 'backgroundColor', 'boxShadow', 'opacity']),
+      dim: read(dim, ['opacity']),
+    };
+    held.splice(0).forEach((a) => a.cancel());
+    const anims = [];
+    const add = (el, kf, o) => anims.push(hold(el, kf, o));
+    add(big, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(10px)' }], { duration: 220, easing: EASE.soft });
+    add(card, [pick(now.card, GEO), pick(rest.card, GEO)], { duration: 640, delay: 100, easing: EASE.inOut });
+    add(card, [pick(now.card, ['boxShadow']), pick(rest.card, ['boxShadow'])], { duration: 420, delay: 360, easing: EASE.soft });
+    // O desfoque volta a aparecer só quando o cartão já está pousando em cima do acrílico.
+    add(card, [pick(now.card, ['backgroundColor']), pick(rest.card, ['backgroundColor'])], { duration: 260, delay: 560, easing: EASE.soft });
+    add(card, [{ opacity: now.card.opacity }, { opacity: rest.card.opacity }], { duration: 320, delay: 420, easing: EASE.soft });
+    add(panel, [pick(now.panel, [...GEO, 'boxShadow']), pick(rest.panel, [...GEO, 'boxShadow'])], { duration: 680, delay: 70, easing: EASE.inOut });
+    add(panel, [{ opacity: now.panel.opacity }, { opacity: rest.panel.opacity }], { duration: 460, delay: 380, easing: EASE.soft });
+    if (stage.cardOn) add(mini, [{ opacity: 0, filter: 'blur(6px)' }, { opacity: 1, filter: 'blur(0px)' }], { duration: 300, delay: 520, easing: EASE.out });
+    add(dim, [{ opacity: now.dim.opacity }, { opacity: 0 }], { duration: 460, delay: 380, easing: EASE.soft });
+    await settle(anims);
+  }
+
+  // Fim (depois da animação de fechar, ou na hora, se o palco vai ser redesenhado): a janela volta
+  // para o lugar dela; só então os furos do painel fecham, devagar, e tudo que a agenda segurava é
+  // solto. O painel e o cartão já estão exatamente como eram.
+  let raised = false;
+  let ended = null;
+  function finish({ instant = false } = {}) {
+    ended ??= (async () => {
+      st.closing = true;
+      life.abort();
+      if (instant) held.splice(0).forEach((a) => a.cancel());
+      if (raised) {
+        raised = false;
+        try { await api.agendaLower(); } catch (e) { console.error(`Agenda: ${e.message}`); }
+      }
+      if (furado && !instant) {
+        await play(furos, [{ '--tapa': 0 }, { '--tapa': 1 }], { duration: 260, easing: EASE.soft, fill: 'forwards' }).finished.catch(() => {});
+      }
+      held.splice(0).forEach((a) => a.cancel());
+      furos.getAnimations().forEach((a) => a.cancel());
+      furos.classList.remove('furado');
+      furos.style.removeProperty('--furos');
+      big.remove();
+      doc.body.classList.remove('agenda-aberta');
+      onClosed();
+    })();
+    return ended;
   }
 
   async function close() {
@@ -804,41 +848,61 @@ async function mount(win, spec, { api, theme, day, realCards, onClosed }) {
     try {
       await animateClose();
     } finally {
-      hideReal(false);
-      win.close();
-      for (let i = 0; i < 50 && !win.closed; i++) await wait(20);
-      onClosed();
+      await finish();
     }
   }
 
+  mine.dismiss = () => finish({ instant: true });
+  mine.reveal = (iso) => {
+    if (st.closing) return;
+    win.focus();
+    if (ISO.test(iso || '') && st.opened) {
+      if (st.view === 'year') {
+        st.view = 'month';
+        st.sel = iso;
+        const d = V.dateOf(iso);
+        st.year = d.getFullYear();
+        goMonth(d.getFullYear(), d.getMonth(), 1);
+      } else {
+        select(iso);
+      }
+    }
+  };
+
   // ---------- começo ----------
   await loadMonth();
-  mini.replaceChildren(...buildMini(doc, new Date(), await loadMini()));
+  if (ended) return;
   viewBox.append(monthView());
   updateHead();
   renderDay();
+  mini.classList.remove('hover');
+  doc.body.classList.add('agenda-aberta');
+  // O conteúdo entra no palco já agora, invisível, e é montado e medido enquanto os furos são
+  // preparados: o primeiro quadro da animação não tem trabalho pesado (senão ela engasga no começo).
+  big.style.visibility = 'hidden';
+  stage.stage.append(big);
+  big.getBoundingClientRect();
+  if (furado) {
+    furos.style.setProperty('--furos', holesMask(holeList, palco.panel));
+    furos.classList.add('furado');
+    await painted(3, 40); // os furos já na tela antes de a janela subir
+  } else {
+    await painted();
+  }
+  if (ended) return;
+  const up = !!(await api.agendaRaise());
+  if (ended) {
+    // Fechada na hora enquanto subia: o fim já passou, então a janela desce daqui mesmo.
+    if (up) await api.agendaLower();
+    return;
+  }
+  raised = up;
+  if (!raised) throw new Error('o palco não veio para a frente');
+  big.style.visibility = ''; // na mesma tarefa em que a entrada esconde cada peça (animateOpen)
   try {
     await animateOpen();
   } finally {
     st.opened = true;
   }
   if (st.wantClose) close();
-
-  return {
-    reveal(iso) {
-      if (st.closing) return;
-      win.focus();
-      if (ISO.test(iso || '') && st.opened) {
-        if (st.view === 'year') {
-          st.view = 'month';
-          st.sel = iso;
-          const d = V.dateOf(iso);
-          st.year = d.getFullYear();
-          goMonth(d.getFullYear(), d.getMonth(), 1);
-        } else {
-          select(iso);
-        }
-      }
-    },
-  };
 }

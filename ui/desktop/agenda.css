@@ -1,31 +1,17 @@
-/* Calendário grande (agenda). Medidas em pixels da tela de referência (1920x1080): o palco inteiro
-   é escalado junto com os cartões. As cores chegam como variáveis do tema (agenda.mjs).
+/* Calendário grande (agenda), por cima do cartão do calendário no palco (card.css, palco.mjs).
+   Medidas em pixels da tela de referência (1920x1080): o palco inteiro é escalado junto com os
+   cartões. As cores chegam como variáveis do tema, no próprio .ag-big (agenda.mjs).
    Elementos que entram com animação não usam opacity no CSS: a animação termina em 1. */
 
 [hidden] { display: none !important; }
-.ag-body { cursor: default; }
-.ag-body svg { display: block; width: 100%; height: 100%; }
-.ag-body button:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+.ag-big svg { display: block; width: 100%; height: 100%; }
+.ag-big button:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
 
-/* ---------- camadas ---------- */
-.ag-dim {
-  position: fixed; inset: 0;
-  background: radial-gradient(120% 95% at 50% 46%, rgba(6, 7, 12, .55), rgba(6, 7, 12, .80));
-}
-.ag-stage { position: absolute; width: 1920px; height: 1080px; transform-origin: 0 0; pointer-events: none; }
-.ag-panel {
-  position: absolute; pointer-events: auto;
-  background: var(--glass); border: 1.5px solid var(--glass-edge);
-  box-shadow: 0 40px 120px rgba(0, 0, 0, .28);
-}
-.ag-card {
-  position: absolute;
-  background: var(--ag-card);
-  box-shadow: 0 34px 90px rgba(0, 0, 0, .42), inset 0 0 0 1px rgba(255, 255, 255, .06);
-}
-.ag-mini { position: absolute; pointer-events: none; }
+/* ---------- camada ---------- */
+/* Camada própria do começo ao fim (como as peças do palco, card.css): o sumiço dele ao fechar não
+   remonta as camadas no meio da animação. */
 .ag-big {
-  position: absolute; pointer-events: auto; color: var(--ink);
+  position: absolute; pointer-events: auto; color: var(--ink); will-change: opacity;
   display: grid; grid-template-columns: minmax(0, 1fr) 1px 528px; column-gap: 38px;
   padding: 38px 44px 36px;
 }
