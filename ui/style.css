@@ -286,6 +286,12 @@ select option { background: #1f1e2a; }
 .item { display: grid; gap: 8px; align-items: center; }
 .item.link { grid-template-columns: 28px 160px 1fr auto; }
 .item.box { grid-template-columns: 1fr 80px 30px; max-width: 560px; }
+.item.screen { grid-template-columns: 34px 1fr 240px; max-width: 620px; padding: 10px 12px; border-radius: 11px; background: var(--surface); }
+.item.screen b { display: block; font-size: 13px; }
+.item.screen small { color: var(--muted); font-size: 12px; }
+.screen-n { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-weight: 700; background: var(--accent); color: #fff; }
+.screen-fixed { color: var(--muted); font-size: 12px; text-align: right; }
+.sub-title { margin: 18px 0 10px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .item .count { color: var(--muted); font-size: 12px; text-align: right; }
 .item img { width: 24px; height: 24px; border-radius: 6px; object-fit: contain; background: rgba(255,255,255,.08); }
 .item .x { background: none; border: 0; color: var(--muted); font-size: 18px; cursor: pointer; padding: 0 6px; }

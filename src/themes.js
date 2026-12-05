@@ -1,7 +1,7 @@
 // Guarda os temas como arquivos .json, um por tema, na pasta "themes" do app.
 const fs = require('fs');
 const path = require('path');
-const { normalizeSizes, normalizePositions, iconPixels, ICON } = require('./desktop/layout');
+const { normalizeSizes, normalizePositions, normalizeScreens, iconPixels, ICON } = require('./desktop/layout');
 
 const DIR = path.join(__dirname, '..', 'themes');
 const HOME = process.env.USERPROFILE || '';
@@ -30,6 +30,8 @@ function defaults() {
     // Aba Arrumar do editor: tamanho de cada widget e caixa (em %) e lugar de cada widget na tela.
     desktopSizes: { all: 100, elements: {} },
     widgetPositions: {},
+    // Outras telas: o que cada monitor extra mostra e que blocos o painel do sistema tem.
+    screens: { blocks: { cpu: true, gpu: true, ram: true, disco: true, rede: true }, byDisplay: {} },
     searchUrl: 'https://www.google.com',
     links: [
       { name: 'TikTok', url: 'https://www.tiktok.com' },
@@ -66,6 +68,7 @@ function normalize(t) {
     boxes: { ...d.boxes, ...(t.boxes || {}), iconSize: iconSizeOf(t.boxes?.iconSize) },
     desktopSizes: normalizeSizes(t.desktopSizes),
     widgetPositions: normalizePositions(t.widgetPositions),
+    screens: normalizeScreens(t.screens),
   };
 }
 

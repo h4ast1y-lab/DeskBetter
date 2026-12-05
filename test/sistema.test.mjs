@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { fmtBytes, fmtRate, fmtUptime, sparkPath } from '../ui/desktop/widgets/sistema.mjs';
+
+test('painel do sistema: textos', () => {
+  assert.equal(fmtBytes(512), '512 B');
+  assert.equal(fmtBytes(1536 * 1024 * 1024), '1,5 GB');
+  assert.equal(fmtBytes(476 * 1024 ** 3), '476 GB');
+  assert.equal(fmtBytes(null), '—');
+  assert.equal(fmtRate(125000), '1,0 Mb/s');
+  assert.equal(fmtRate(50), '400 b/s');
+  assert.equal(fmtUptime(3 * 3600 + 12 * 60), '3 h 12 min');
+  assert.equal(fmtUptime(2 * 86400 + 5 * 3600), '2 d 5 h');
+});
+
+test('painel do sistema: gráfico', () => {
+  assert.equal(sparkPath([1], 100, 10).line, '');
+  const p = sparkPath([0, 100], 100, 10, 100);
+  assert.equal(p.line, 'M0.0 9.0 L100.0 1.0');
+  assert.ok(p.area.endsWith('L100 10 L0 10 Z'));
+});

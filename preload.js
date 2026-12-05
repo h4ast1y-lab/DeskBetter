@@ -32,6 +32,8 @@ if (location.protocol === 'vitral:') {
       agendaUpdate: (op) => ipcRenderer.invoke('agenda:update', op),
       onAgendaChanged: (fn) => ipcRenderer.on('agenda:changed', () => fn()),
       onAgendaOpen: (fn) => ipcRenderer.on('agenda:open', (_e, day) => fn(day)),
+      systemNow: () => ipcRenderer.invoke('system:now'),
+      onSystem: (fn) => ipcRenderer.on('system:stats', (_e, s) => fn(s)),
     },
     media,
   });
@@ -56,6 +58,7 @@ if (location.protocol === 'vitral:') {
       savePhoto: (dataUrl) => ipcRenderer.invoke('profile:savePhoto', dataUrl),
       removePhoto: () => ipcRenderer.invoke('profile:removePhoto'),
     },
+    screens: () => ipcRenderer.invoke('screens:list'),
     boxes: {
       get: () => ipcRenderer.invoke('boxes:get'),
       update: (op) => ipcRenderer.invoke('boxes:update', op),

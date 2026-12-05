@@ -134,6 +134,7 @@ function fillForm() {
   $('#btnDelete').disabled = !t.id;
   renderWallpapers();
   renderToggles();
+  renderScreens();
   renderLinks();
 }
 
@@ -310,6 +311,33 @@ function renderToggles() {
   $$('#toggles input').forEach((c) => c.addEventListener('change', () => { state.cur.widgets[c.dataset.k] = c.checked; changed(); }));
 }
 
+// ---------------- telas (outros monitores) ----------------
+const SCREEN_BLOCKS = [['cpu', 'Processador'], ['gpu', 'Placa de vídeo'], ['ram', 'Memória RAM'], ['disco', 'Armazenamento'], ['rede', 'Rede']];
+const SCREEN_MODES = [['sistema', 'Painel do sistema'], ['nada', 'Nada (só o papel de parede)']];
+
+async function renderScreens() {
+  const t = state.cur;
+  if (!t) return;
+  t.screens = L.normalizeScreens(t.screens);
+  const list = await api.screens().catch(() => []);
+  if (state.cur !== t) return;
+  const extra = list.filter((d) => !d.primary);
+  $('#screenList').innerHTML = list.map((d, i) => `
+    <div class="item screen">
+      <span class="screen-n">${i + 1}</span>
+      <span><b>${esc(d.label)}</b><small>${d.width} × ${d.height}${d.primary ? ' · principal' : ''}</small></span>
+      ${d.primary ? '<span class="screen-fixed">Widgets do tema</span>' : `<select data-id="${esc(d.id)}">${SCREEN_MODES.map(([v, l]) =>
+        `<option value="${v}" ${L.screenMode(t.screens, d.id) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`}
+    </div>`).join('') + (extra.length ? '' : '<p class="hint">Só uma tela ligada agora. Ligue outro monitor e ele aparece aqui.</p>');
+  $$('#screenList select').forEach((sel) => sel.addEventListener('change', () => {
+    t.screens.byDisplay[sel.dataset.id] = sel.value;
+    changed();
+  }));
+  $('#screenBlocks').innerHTML = SCREEN_BLOCKS.map(([k, label]) => `
+    <label class="toggle">${label}<input type="checkbox" data-k="${k}" ${t.screens.blocks[k] !== false ? 'checked' : ''}></label>`).join('');
+  $$('#screenBlocks input').forEach((c) => c.addEventListener('change', () => { t.screens.blocks[c.dataset.k] = c.checked; changed(); }));
+}
+
 function moveBtns(i) {
   return `<span><button class="mv" data-mv="-1" data-i="${i}" title="Subir">▲</button><button class="mv" data-mv="1" data-i="${i}" title="Descer">▼</button><button class="x" data-i="${i}" title="Remover">×</button></span>`;
 }
@@ -360,6 +388,7 @@ function showTab(name) {
   $$('#tabs button').forEach((x) => x.classList.toggle('on', x.dataset.tab === name));
   $$('.tab').forEach((x) => x.classList.toggle('on', x.dataset.tab === name));
   if (name === 'caixas') loadBoxes();
+  if (name === 'telas') renderScreens();
   setArranging(name === 'arrumar');
 }
 

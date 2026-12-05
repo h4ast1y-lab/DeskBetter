@@ -2,7 +2,8 @@
 // Uma página anfitriã invisível abre os cartões; aqui decidimos onde ficam e que vidro usam.
 const { BrowserWindow, screen, nativeTheme } = require('electron');
 const surface = require('./surface');
-const { computeLayout, desktopCards, boxSpecs, boxCell } = require('./layout');
+const { computeLayout, desktopCards, boxSpecs, boxCell, screenCards } = require('./layout');
+const system = require('../system');
 const { glassMode, isLight } = require('./glass');
 const { createBoxService } = require('./boxService');
 const w32 = require('../native/win32');
@@ -66,6 +67,10 @@ async function applyDesktopTheme(t) {
   const { workArea } = screen.getPrimaryDisplay();
   const arrange = { sizes: t.desktopSizes, positions: t.widgetPositions }; // aba Arrumar do editor
   const next = desktopCards(widgetsOn(t) ? t.widgets : null, (t.links || []).length, layout, workArea, arrange);
+  // Outras telas: o painel do sistema no mesmo retângulo do painel de vidro (layout.js, screenCards).
+  const extra = screenCards(screen.getAllDisplays(), screen.getPrimaryDisplay().id, t.screens, arrange);
+  Object.assign(next, extra);
+  if (Object.keys(extra).length) system.start(); else system.stop();
   for (const name of Object.keys(cards)) if (!next[name]) surface.forgetCard(name);
   for (const [name, spec] of Object.entries(next)) surface.setCard(name, spec);
   cards = next;
@@ -73,7 +78,9 @@ async function applyDesktopTheme(t) {
   nativeTheme.themeSource = isLight(t.colors.glass) ? 'light' : 'dark';
   await publish();
   // Os widgets do tema na tela (o painel é desenhado dentro do palco).
-  const shown = Object.keys(cards).filter((n) => n !== 'Palco');
+  const shown = Object.keys(cards).filter((n) => n !== 'Palco' && !n.startsWith('tela:'));
+  const telas = Object.keys(extra).length;
+  if (telas) shown.push(telas === 1 ? 'Painel do sistema na outra tela' : `Painel do sistema em ${telas} telas`);
   return cards.Palco?.palco.panel ? ['Painel', ...shown] : shown;
 }
 
@@ -146,7 +153,13 @@ function startDesktop({ preload, onExplorerRestart, onSessionEnd, boxDirs, boxFi
 
   surface.startRepinLoop(onExplorerRestart);
   setInterval(checkGlass, 30000);
-  screen.on('display-metrics-changed', redraw);
+  // Monitor ligado, desligado ou mudado: cada tela extra ganha (ou perde) o painel dela.
+  let screenTimer = null;
+  const screensChanged = () => { clearTimeout(screenTimer); screenTimer = setTimeout(redraw, 400); };
+  screen.on('display-metrics-changed', screensChanged);
+  screen.on('display-added', screensChanged);
+  screen.on('display-removed', screensChanged);
+  system.onChange((stats) => send('system:stats', stats));
   return ready;
 }
 
@@ -154,9 +167,18 @@ const isHost = (sender) => !!host && !host.isDestroyed() && sender === host.webC
 const currentTheme = () => theme;
 const getLayout = () => ({ layout, cards });
 const boxService = () => boxes;
+// Telas ligadas agora (o editor mostra uma linha para cada uma).
+const listScreens = () => {
+  const primary = screen.getPrimaryDisplay().id;
+  return screen.getAllDisplays().map((d, i) => ({
+    id: String(d.id), label: d.label || `Tela ${i + 1}`, primary: d.id === primary,
+    width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor),
+  }));
+};
+const systemNow = () => system.now();
 const getBoxes = () => (boxes && layout && theme ? boxesPayload() : null);
 
 module.exports = {
   startDesktop, applyDesktopTheme, isHost, currentTheme, getLayout, send, boxService, getBoxes,
-  setBoxesEnabled, setProfile, raiseStage, lowerStage,
+  setBoxesEnabled, setProfile, raiseStage, lowerStage, listScreens, systemNow, stopSystem: system.stop,
 };

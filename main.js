@@ -336,6 +336,8 @@ function registerDesktopIpc() {
   });
   // Clique na pílula da saudação: abre o editor na aba Perfil.
   ipcMain.handle('desktop:openProfile', (e) => { if (fromHost(e)) openEditorTab({ tab: 'perfil' }); });
+  ipcMain.handle('system:now', (e) => (fromHost(e) ? desktop.systemNow() : null));
+  ipcMain.handle('screens:list', () => desktop.listScreens());
   ipcMain.handle('agenda:raise', (e) => (fromHost(e) ? desktop.raiseStage() : false));
   ipcMain.handle('agenda:lower', (e) => { if (fromHost(e)) desktop.lowerStage(); });
   ipcMain.handle('agenda:range', (e, from, to) => (fromHost(e) && agenda ? agenda.range(from, to) : {}));
@@ -498,6 +500,7 @@ app.whenReady().then(async () => {
 app.on('before-quit', () => {
   quitting = true;
   media.stop();
+  desktop.stopSystem();
   desktop.boxService()?.stop();
   icons?.restore();
 });

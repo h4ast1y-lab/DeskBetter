@@ -12,7 +12,11 @@ const lifted = new Map(); // nome -> { prev }: palco na frente (agenda aberta) e
 let mode = 'acrylic';
 
 const native = () => require('../native/win32');
-const scaleFactor = () => require('electron').screen.getPrimaryDisplay().scaleFactor;
+// Escala da tela onde a janela está (cada monitor pode ter a sua).
+const scaleFactor = (win) => {
+  const { screen } = require('electron');
+  return (win ? screen.getDisplayMatching(win.getBounds()) : screen.getPrimaryDisplay()).scaleFactor;
+};
 
 const usesAcrylic = (spec, glass) => !!spec.blur && glass === 'acrylic';
 
@@ -46,7 +50,7 @@ function applyShape(win, spec, { mouse = true } = {}) {
   const hwnd = w32.hwndOf(win);
   if (spec.stage) { /* sem recorte */ } else if (usesAcrylic(spec, mode)) w32.setDwmCorner(hwnd, 'round');
   else {
-    const sf = scaleFactor();
+    const sf = scaleFactor(win);
     const [w, h] = win.getSize();
     w32.setRoundRegion(hwnd, w * sf, h * sf, (spec.radius || 0) * sf);
   }
@@ -123,6 +127,8 @@ function adopt(win, name) {
   const spec = specs.get(name);
   const w32 = native();
   if (spec?.stage) w32.setNoActivate(w32.hwndOf(win), true);
+  // Numa tela com outra escala, o Windows pode abrir a janela no tamanho errado: o lugar é reafirmado.
+  if (spec && name.startsWith('tela:')) win.setBounds(spec.rect);
   pin(win);
   if (spec) applyShape(win, spec);
   if (spec?.stage) {

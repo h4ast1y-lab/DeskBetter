@@ -9,6 +9,7 @@ import * as galeria from './widgets/galeria.mjs';
 import * as player from './widgets/player.mjs';
 import * as caixa from './widgets/caixa.mjs';
 import * as palco from './widgets/palco.mjs';
+import * as sistema from './widgets/sistema.mjs';
 import * as agenda from './agenda.mjs';
 
 // O painel de vidro e o cartão do calendário são desenhados no palco; a janela "Calendario" é só o
@@ -24,11 +25,14 @@ const WIDGETS = {
 };
 
 const api = window.vitral;
-const open = new Map(); // nome -> { win, glass, timers, media, agenda }
+const open = new Map(); // nome -> { win, glass, timers, media, agenda, system }
 let current = null; // { theme, glassMode, cards, layout, profile }
 let stage = null; // elementos do palco (palco.mjs): painel, cartão do calendário, escurecimento
 let profile = null; // { name, photo }: chega junto com o tema e também sozinho, quando muda
 let lastMedia = null;
+let lastSystem = null; // desempenho do computador (painel das outras telas)
+// Janelas das outras telas ('tela:<id>'): o painel do sistema.
+const widgetOf = (name) => (name.startsWith('tela:') ? sistema : WIDGETS[name]);
 let queue = Promise.resolve();
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -50,7 +54,7 @@ function openCard(name, spec) {
     const r = spec.rect;
     const win = window.open('card.html', name, `left=${r.x},top=${r.y},width=${r.width},height=${r.height}`);
     if (!win) return resolve(null);
-    const entry = { win, glass: current.glassMode, timers: [], media: [], agenda: [] };
+    const entry = { win, glass: current.glassMode, timers: [], media: [], agenda: [], system: [] };
     open.set(name, entry);
     const done = () => { clearTimeout(timer); resolve(entry); };
     const timer = setTimeout(done, 5000);
@@ -71,6 +75,8 @@ function look(name, theme, acrylic) {
   if (name === 'Palco') return { bg: 'transparent', edge: null };
   if (name === 'Calendario') return { bg: acrylic ? 'transparent' : 'rgba(0, 0, 0, .004)', edge: null };
   if (name === 'Player') return { bg: rgba('#ffffff', solid(0.55)), edge };
+  // Painel das outras telas: o mesmo vidro do painel da tela principal.
+  if (name.startsWith('tela:')) return { bg: rgba(c.glass, alpha), edge };
   return { bg: rgba(c.glass, solid(alpha)), edge };
 }
 
@@ -83,6 +89,7 @@ function paint(name, spec, widget, extra = {}) {
   entry.timers = [];
   entry.media = [];
   entry.agenda = [];
+  entry.system = [];
 
   const doc = entry.win.document;
   const c = theme.colors;
@@ -112,7 +119,7 @@ function paint(name, spec, widget, extra = {}) {
     card.style.border = `1.5px solid ${edge}`;
   }
   // Conteúdo no tamanho em que foi desenhado, escalado para a tela e para o tamanho escolhido no tema.
-  const scale = layout.scale * (spec.contentScale ?? 1);
+  const scale = (spec.layoutScale ?? layout.scale) * (spec.contentScale ?? 1);
   const content = doc.createElement('div');
   content.className = 'content';
   content.style.width = `${Math.round(spec.rect.width / scale)}px`;
@@ -136,6 +143,11 @@ function paint(name, spec, widget, extra = {}) {
     // Tarefas, lembretes ou notas mudaram (o calendário pequeno redesenha os pontinhos).
     onAgenda(fn) {
       entry.agenda.push(fn);
+    },
+    // Desempenho do computador (a cada 2 s, enquanto alguma tela mostra o painel).
+    onSystem(fn) {
+      entry.system.push(fn);
+      if (lastSystem) fn(lastSystem);
     },
     openAgenda: (day) => openAgenda(day),
     // Mouse em cima da janela do calendário: acende o cartão, que fica no palco.
@@ -167,12 +179,16 @@ async function apply(payload) {
     if (!isBox(name) && (!want[name] || stale(entry, payload.glassMode))) await closeCard(name);
   }
   for (const [name, spec] of Object.entries(want)) {
-    if (!WIDGETS[name]) continue;
+    const widget = widgetOf(name);
+    if (!widget) continue;
     if (!open.has(name)) {
       await openCard(name, spec);
       opened = true;
     }
-    paint(name, spec, WIDGETS[name]);
+    paint(name, spec, widget);
+  }
+  if (Object.keys(want).some((n) => n.startsWith('tela:')) && !lastSystem) {
+    api.desktop.systemNow().then((st) => { if (st && !lastSystem) onSystem(st); }, () => {});
   }
   // Janela aberta depois fica por cima: as caixas são reabertas para continuar acima dos widgets.
   if (boxesData) await applyBoxes(boxesData, opened);
@@ -251,7 +267,7 @@ function stageHoles() {
     });
   };
   for (const [name, spec] of Object.entries(current.cards || {})) {
-    if (name !== 'Palco' && name !== 'Calendario') add(name, spec);
+    if (name !== 'Palco' && name !== 'Calendario' && !name.startsWith('tela:')) add(name, spec);
   }
   for (const [name, spec] of Object.entries(boxesData?.cards || {})) add(name, spec);
   return out;
@@ -267,6 +283,12 @@ api.desktop.onAgendaOpen((day) => openAgenda(day)); // clique no aviso de um lem
 api.desktop.onAgendaChanged(() => {
   for (const entry of open.values()) entry.agenda.forEach((fn) => fn());
 });
+
+function onSystem(st) {
+  lastSystem = st;
+  for (const entry of open.values()) entry.system.forEach((fn) => fn(st));
+}
+api.desktop.onSystem(onSystem);
 
 api.media.onChange((np) => {
   lastMedia = np;

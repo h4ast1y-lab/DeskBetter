@@ -322,10 +322,54 @@
     };
   }
 
+  // ---------- outras telas (monitores além do principal) ----------
+  // Cada tela extra recebe o mesmo retângulo do painel de vidro (tamanho e lugar do tema), na escala
+  // daquela tela. O que vai dentro dele (tema: screens): 'sistema' (desempenho do computador) ou
+  // 'nada'. screens: { blocks: { cpu, gpu, ram, disco, rede }, byDisplay: { '<id da tela>': modo } }.
+  const SCREEN_MODES = ['sistema', 'nada'];
+  const SYSTEM_BLOCKS = ['cpu', 'gpu', 'ram', 'disco', 'rede'];
+
+  function normalizeScreens(s) {
+    const blocks = {};
+    for (const k of SYSTEM_BLOCKS) blocks[k] = s?.blocks?.[k] !== false;
+    const byDisplay = {};
+    for (const [id, m] of Object.entries(s && typeof s.byDisplay === 'object' && s.byDisplay ? s.byDisplay : {})) {
+      if (SCREEN_MODES.includes(m) && /^[\w.-]{1,40}$/.test(id)) byDisplay[id] = m;
+    }
+    return { blocks, byDisplay };
+  }
+
+  const screenMode = (screens, id) => normalizeScreens(screens).byDisplay[String(id)] || 'sistema';
+
+  // Janelas das telas extras: { 'tela:<id>': spec }. displays: screen.getAllDisplays() (bounds, id,
+  // label); primaryId: id da tela principal, que continua com os widgets de sempre.
+  // arrange: { sizes, positions } do tema (o painel de vidro de lá vale aqui também).
+  function screenCards(displays, primaryId, screens, arrange = {}) {
+    const cfg = normalizeScreens(screens);
+    const out = {};
+    (displays || []).forEach((d, i) => {
+      if (!d?.bounds || String(d.id) === String(primaryId)) return;
+      if ((cfg.byDisplay[String(d.id)] || 'sistema') !== 'sistema') return;
+      const layout = computeLayout(d.bounds);
+      const b = cardBox('Painel', arrange);
+      out[`tela:${d.id}`] = {
+        rect: place(layout, b.x, b.y, b.w, b.h),
+        radius: CARDS.Painel.radius * layout.scale * b.scale,
+        layoutScale: layout.scale,
+        ...(b.scale === 1 ? {} : { contentScale: b.scale }),
+        blur: false,
+        clickThrough: true,
+        screen: { id: String(d.id), label: d.label || `Tela ${i + 1}`, blocks: cfg.blocks },
+      };
+    });
+    return out;
+  }
+
   return {
     REF, TASKBAR, BOTTOM, CARDS, BOX, AGENDA, SIZE, ICON,
     percent, normalizeSizes, normalizePositions, scaleOf, elementPercent, fitPosition, iconPixels,
     computeLayout, cardBox, cardRect, widgetBoxes, cardSpecs, snap,
     boxSlots, boxesRow, lateralHeight, boxCell, boxSpecs, stageSpec, desktopCards,
+    SCREEN_MODES, SYSTEM_BLOCKS, normalizeScreens, screenMode, screenCards,
   };
 });
