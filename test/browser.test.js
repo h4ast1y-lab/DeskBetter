@@ -39,13 +39,15 @@ test('user.js: privacidade e aparência viram preferências do LibreWolf', () =>
 
 test('user.js: favoritos antigos viram atalhos só na primeira abertura', () => {
   const marks = [{ title: 'Vaticano', url: 'https://www.vatican.va/' }, { title: 'x', url: 'javascript:alert(1)' }, { title: 'dup', url: 'https://www.vatican.va/' }];
-  const first = prefsOf(PF.userJs({ theme: NOITE, marks, firstRun: true }));
+  const first = prefsOf(PF.userJs({ theme: NOITE, marks, once: PF.ONCE }));
   assert.deepStrictEqual(JSON.parse(first['browser.newtabpage.pinned']), [{ url: 'https://www.vatican.va/', label: 'Vaticano' }]);
-  assert.ok(!('browser.newtabpage.pinned' in prefsOf(PF.userJs({ theme: NOITE, marks, firstRun: false }))));
+  assert.strictEqual(first['browser.toolbars.bookmarks.visibility'], 'newtab');
+  const later = prefsOf(PF.userJs({ theme: NOITE, marks, once: [] }));
+  assert.ok(!('browser.newtabpage.pinned' in later) && !('browser.toolbars.bookmarks.visibility' in later));
 });
 
 test('user.js: textos estranhos não quebram o arquivo', () => {
-  const js = PF.userJs({ theme: NOITE, marks: [{ title: 'a"); evil("', url: 'https://a.com/?q=")' }], firstRun: true });
+  const js = PF.userJs({ theme: NOITE, marks: [{ title: 'a"); evil("', url: 'https://a.com/?q=")' }], once: PF.ONCE });
   for (const line of js.split('\n').filter((l) => l.startsWith('user_pref'))) assert.match(line, /^user_pref\("[^"]+", .+\);$/);
   const p = prefsOf(js);
   assert.strictEqual(JSON.parse(p['browser.newtabpage.pinned'])[0].label, 'a"); evil("');

@@ -40,7 +40,8 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
       privacy: PF.cleanPrivacy(raw.privacy),
       // Favoritos do navegador antigo viram atalhos da nova aba na primeira abertura.
       bookmarks: PF.cleanMarks(raw.bookmarks),
-      pinsDone: !!raw.pinsDone,
+      // Ajustes de uma vez só que já foram para o LibreWolf (o antigo pinsDone = atalhos).
+      applied: Array.isArray(raw.applied) ? raw.applied.filter((k) => PF.ONCE.includes(k)) : raw.pinsDone ? ['pins'] : [],
       exePath: typeof raw.exePath === 'string' ? raw.exePath : null,
       lastCheck: Number(raw.lastCheck) || 0,
       oldCleaned: !!raw.oldCleaned,
@@ -99,11 +100,11 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
     fs.mkdirSync(chromeDir, { recursive: true });
     const theme = getTheme();
     const background = writeBackground(chromeDir);
-    const firstRun = !c.pinsDone;
-    fs.writeFileSync(path.join(dir, 'user.js'), PF.userJs({ theme, look: c.look, privacy: c.privacy, marks: c.bookmarks, firstRun }));
+    const once = PF.ONCE.filter((k) => !c.applied.includes(k));
+    fs.writeFileSync(path.join(dir, 'user.js'), PF.userJs({ theme, look: c.look, privacy: c.privacy, marks: c.bookmarks, once }));
     fs.writeFileSync(path.join(chromeDir, 'userChrome.css'), PF.userChrome({ theme, look: c.look }));
     fs.writeFileSync(path.join(chromeDir, 'userContent.css'), PF.userContent({ theme, look: c.look, background }));
-    return firstRun;
+    return once.length > 0;
   }
 
   // O navegador antigo (Electron) guardava cookies e uma lista de rastreadores: sai tudo, uma vez.
@@ -147,8 +148,7 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
     try {
       if (!wasRunning) {
         cleanOldBrowser();
-        const firstRun = writeProfile();
-        if (firstRun) { config().pinsDone = true; saveConfig(); }
+        if (writeProfile()) { config().applied = [...PF.ONCE]; saveConfig(); }
         changedWhileOpen = false;
         if (cur.source === 'vitral' && !busy) LW.cleanOld(root(), [path.dirname(exe)]);
       }

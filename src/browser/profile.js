@@ -77,7 +77,10 @@ const fontFamily = (theme) => {
 // ---------- user.js ----------
 const prefLine = (k, v) => `user_pref(${JSON.stringify(k)}, ${typeof v === 'string' ? JSON.stringify(v) : v});`;
 
-function userPrefs({ theme, look, privacy, marks = [], firstRun = false } = {}) {
+// Ajustes aplicados uma vez só (depois o usuário muda no próprio LibreWolf sem o Vitral desfazer).
+const ONCE = ['pins', 'bookmarksBar'];
+
+function userPrefs({ theme, look, privacy, marks = [], once = [] } = {}) {
   const L = cleanLook(look);
   const P = cleanPrivacy(privacy);
   const pal = palette(theme);
@@ -114,9 +117,10 @@ function userPrefs({ theme, look, privacy, marks = [], firstRun = false } = {}) 
     'network.trr.uri': DOH,
     'network.trr.custom_uri': DOH,
   };
-  // Atalhos da nova aba vêm dos favoritos do Vitral. Só na primeira abertura: depois o usuário
-  // pode mexer neles no próprio LibreWolf sem o Vitral desfazer.
-  if (firstRun && pins.length) p['browser.newtabpage.pinned'] = JSON.stringify(pins);
+  // Atalhos da nova aba vêm dos favoritos do navegador antigo do Vitral.
+  if (once.includes('pins') && pins.length) p['browser.newtabpage.pinned'] = JSON.stringify(pins);
+  // Barra de favoritos vazia ocupando espaço em toda página: começa só na nova aba.
+  if (once.includes('bookmarksBar')) p['browser.toolbars.bookmarks.visibility'] = 'newtab';
   return p;
 }
 
@@ -319,4 +323,4 @@ ${NEWTAB} {
 `;
 }
 
-module.exports = { userJs, userPrefs, userChrome, userContent, palette, cleanLook, cleanPrivacy, cleanMarks, isWebUrl, cssString, LOOK, PRIVACY };
+module.exports = { ONCE, userJs, userPrefs, userChrome, userContent, palette, cleanLook, cleanPrivacy, cleanMarks, isWebUrl, cssString, LOOK, PRIVACY };
