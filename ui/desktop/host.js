@@ -11,6 +11,8 @@ import * as caixa from './widgets/caixa.mjs';
 import * as palco from './widgets/palco.mjs';
 import * as sistema from './widgets/sistema.mjs';
 import * as agenda from './agenda.mjs';
+import * as tarefas from './tarefas.mjs';
+import { blockRect } from './lib/areaLivre.mjs';
 import { esconder, montar } from './enxame.mjs';
 
 // O painel de vidro e o cartão do calendário são desenhados no palco; a janela "Calendario" é só o
@@ -187,6 +189,11 @@ function paint(name, spec, widget, extra = {}) {
       if (lastSystem) fn(lastSystem);
     },
     openAgenda: (day) => openAgenda(day),
+    // Clique numa imagem da galeria: a função escolhida para aquela posição no editor.
+    galleryAction: (action, img) => {
+      if (action === 'tarefas') openTasks(img);
+      else api.desktop.openGallery();
+    },
     // Mouse em cima da janela do calendário: acende o cartão, que fica no palco.
     hoverCalendar: (on) => { if (!agenda.isOpen()) stage?.mini.classList.toggle('hover', on); },
     onStage: (s) => { stage = s; },
@@ -208,6 +215,7 @@ const stale = (entry, glass) => entry.glass !== glass || entry.win.closed;
 async function apply(payload) {
   // O palco vai ser redesenhado (ou fechado): uma agenda aberta nele fecha antes, na hora.
   await agenda.dismiss();
+  await tarefas.dismiss();
   current = payload;
   if (payload.profile) profile = payload.profile;
   const want = payload.cards || {};
@@ -274,7 +282,15 @@ async function applyBoxes(data, reopen = false) {
 const enqueue = (fn) => {
   queue = queue.then(fn).catch((e) => console.error(`Área de trabalho: ${e.message}`));
 };
-api.desktop.onTheme((payload) => enqueue(() => apply(payload)));
+// Na primeira vez que o tema chega (Vitral abrindo), as tarefas do dia esperam a abertura terminar.
+let firstTheme = true;
+api.desktop.onTheme((payload) => enqueue(async () => {
+  await apply(payload);
+  if (firstTheme) {
+    firstTheme = false;
+    setTimeout(() => enqueue(() => tasksAuto()), 7000);
+  }
+}));
 api.desktop.onBoxes((data) => enqueue(() => applyBoxes(data)));
 
 // Nome ou foto mudaram no editor: só a saudação é redesenhada.
@@ -310,8 +326,9 @@ function stageHoles() {
   return out;
 }
 
-function openAgenda(day) {
+async function openAgenda(day) {
   if (!current?.theme) return;
+  if (tarefas.isOpen()) await tarefas.close();
   const win = open.get('Palco')?.win;
   if (!stage || !win || win.closed || stage.doc !== win.document) return;
   agenda.open({ api: api.desktop, theme: current.theme, day, stage, holes: stageHoles });
@@ -319,7 +336,55 @@ function openAgenda(day) {
 api.desktop.onAgendaOpen((day) => openAgenda(day)); // clique no aviso de um lembrete
 api.desktop.onAgendaChanged(() => {
   for (const entry of open.values()) entry.agenda.forEach((fn) => fn());
+  tarefas.changed();
 });
+
+// ---------- tarefas do dia ----------
+// img: a imagem da galeria clicada (a cópia dela voa até o espaço livre). Sem ela, abre do meio.
+function openTasks(img) {
+  if (!current?.theme || agenda.isOpen() || tarefas.isOpen()) return;
+  const win = open.get('Palco')?.win;
+  if (!stage || !win || win.closed || stage.doc !== win.document) return;
+  const L = current.layout;
+  const obstacles = [...stageHoles()];
+  if (stage.palco.calendar) obstacles.push(stage.palco.calendar);
+  const target = blockRect(obstacles, { bounds: { x: 0, y: 0, width: 1920, height: 1080 - 52 } });
+  let from = null;
+  const gal = open.get('Galeria');
+  if (img && gal && img.ownerDocument === gal.win.document && current.cards.Galeria) {
+    const r = img.getBoundingClientRect();
+    const g = current.cards.Galeria.rect;
+    from = {
+      img,
+      src: img.currentSrc || img.src,
+      rect: {
+        x: (g.x + r.left - L.origin.x) / L.scale,
+        y: (g.y + r.top - L.origin.y) / L.scale,
+        width: r.width / L.scale,
+        height: r.height / L.scale,
+      },
+      radius: (22 * (r.width / 172)) / L.scale,
+    };
+  }
+  tarefas.open({ api: api.desktop, theme: current.theme, stage, target, from, holes: stageHoles });
+}
+
+// A imagem da galeria ligada às tarefas (a primeira com essa função), se estiver na tela.
+function tasksImage() {
+  const i = (current?.theme?.galleryActions || []).indexOf('tarefas');
+  const doc = open.get('Galeria')?.win?.document;
+  return i >= 0 && doc ? doc.querySelectorAll('.galeria img')[i] || null : null;
+}
+
+// Primeira vez do dia: abre sozinho (o processo principal decide e marca o dia).
+async function tasksAuto() {
+  const today = new Date();
+  const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  if (agenda.isOpen() || tarefas.isOpen()) return;
+  if (!(await api.desktop.tasksAutoOpen(iso).catch(() => false))) return;
+  openTasks(tasksImage());
+}
+api.desktop.onTasksOpen(() => enqueue(() => tasksAuto()));
 
 // Quem está olhando a lista de processos. A coleta (pesada) só roda enquanto alguém olha.
 const procWatchers = new Set();

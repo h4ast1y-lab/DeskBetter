@@ -1,0 +1,94 @@
+/* Bloco de tarefas do dia (tarefas.mjs), no palco. Medidas em pixels da tela de referência
+   (1920x1080). As cores chegam como variáveis do tema, no próprio .tf. Elementos que entram com
+   animação não usam opacity no CSS: a animação termina em 1. */
+
+[hidden] { display: none !important; }
+.tf {
+  position: absolute; overflow: hidden; pointer-events: auto; color: var(--ink);
+  background: var(--card-2); will-change: transform; isolation: isolate;
+}
+.tf svg { display: block; width: 100%; height: 100%; }
+:where(.tf) button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.tf button:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
+
+/* A imagem da galeria fica de fundo, desfocada, coberta por um véu na cor do cartão. */
+.tf-foto { position: absolute; inset: -30px; width: calc(100% + 60px); height: calc(100% + 60px); object-fit: cover; z-index: 0; }
+.tf-veu { position: absolute; inset: 0; z-index: 1; background: var(--card); }
+.tf-corpo {
+  position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; gap: 18px;
+  padding: 32px 36px 26px;
+}
+
+/* ---------- cabeçalho ---------- */
+.tf-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; flex: none; }
+.tf-kicker { font-size: 14px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+.tf-titulo { font-size: 46px; font-weight: 800; letter-spacing: -1.2px; line-height: 1.05; margin-top: 6px; }
+.tf-sub { font-size: 17px; color: var(--ink-2); margin-top: 4px; }
+.tf-acoes { display: flex; align-items: center; gap: 12px; }
+.tf-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--fill-2); }
+.tf-tab { padding: 8px 16px; border-radius: 999px; font-size: 15px; font-weight: 600; color: var(--ink-2); transition: background-color .2s ease, color .2s ease; }
+.tf-tab:hover { color: var(--ink); }
+.tf-tab.on { background: var(--accent); color: var(--accent-text); }
+.tf-fechar { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: var(--fill-2); transition: background-color .2s ease, transform .2s ease; }
+.tf-fechar svg { width: 20px; height: 20px; }
+.tf-fechar:hover { background: var(--fill-3); }
+.tf-fechar:active { transform: scale(.92); }
+
+/* ---------- ficou para trás ---------- */
+.tf-atras { flex: none; padding: 12px 14px; border-radius: 18px; background: var(--accent-soft); }
+.tf-atras-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.tf-atras-titulo { font-size: 14px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.tf-atras-todas { font-size: 14px; font-weight: 600; color: var(--accent); }
+.tf-atras-todas:hover { text-decoration: underline; }
+.tf-atras-lista { display: grid; gap: 2px; max-height: 108px; overflow-y: auto; }
+.tf-atras-item { display: flex; align-items: center; gap: 10px; min-height: 34px; font-size: 16px; }
+.tf-atras-item .tf-texto { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tf-quando { font-size: 13px; color: var(--ink-2); flex: none; }
+.tf-trazer { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--accent); color: var(--accent-text); transition: transform .2s ease; }
+.tf-trazer svg { width: 16px; height: 16px; }
+.tf-trazer:hover { transform: translateX(2px); }
+
+/* ---------- turnos ---------- */
+.tf-grade { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.tf-col, .tf-semturno { display: flex; flex-direction: column; min-height: 0; padding: 14px 14px 10px; border-radius: 20px; background: var(--fill); }
+.tf-semturno { flex: none; max-height: 130px; }
+.tf-col-head { display: flex; align-items: center; gap: 9px; margin-bottom: 8px; flex: none; }
+.tf-col-icon { width: 22px; height: 22px; color: var(--accent); }
+.tf-col-nome { font-size: 18px; font-weight: 700; flex: 1; }
+.tf-conta { font-size: 13px; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.tf-lista { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
+.tf-item { display: flex; align-items: center; gap: 9px; min-height: 36px; padding: 2px 4px; border-radius: 10px; font-size: 16px; }
+.tf-item:hover { background: var(--fill-2); }
+.tf-check {
+  width: 20px; height: 20px; flex: none; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--ink-3);
+  transition: box-shadow .2s ease, background-color .2s ease;
+}
+.tf-check:hover { box-shadow: inset 0 0 0 2px var(--accent); }
+.tf-item.feita .tf-check { background: var(--accent); box-shadow: none; position: relative; }
+.tf-item.feita .tf-check::after {
+  content: ''; position: absolute; left: 7px; top: 3.5px; width: 5px; height: 10px;
+  border: solid var(--accent-text); border-width: 0 2.4px 2.4px 0; transform: rotate(45deg);
+}
+.tf-item .tf-texto { flex: 1; min-width: 0; cursor: pointer; overflow-wrap: anywhere; line-height: 1.3; padding: 6px 0; }
+.tf-item.feita .tf-texto { color: var(--ink-3); text-decoration: line-through; }
+.tf-hora { font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; flex: none; }
+.tf-rep { width: 14px; height: 14px; color: var(--ink-3); flex: none; }
+.tf-apagar { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: 50%; color: var(--ink-3); opacity: 0; transition: opacity .15s ease, background-color .15s ease; }
+.tf-apagar svg { width: 14px; height: 14px; }
+.tf-item:hover .tf-apagar, .tf-apagar:focus-visible { opacity: 1; }
+.tf-apagar:hover { background: var(--fill-3); color: var(--ink); }
+.tf-add { display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 0 8px; height: 40px; border-radius: 12px; background: var(--fill-2); flex: none; cursor: text; }
+.tf-add-icon { width: 16px; height: 16px; color: var(--ink-3); flex: none; }
+.tf-novo { flex: 1; min-width: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 15px; outline: none; }
+.tf-novo::placeholder { color: var(--ink-3); }
+.tf-add:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent-line); }
+.tf-col.vazia .tf-lista { flex: 1; }
+
+/* ---------- rodapé ---------- */
+.tf-pe { display: flex; align-items: center; gap: 14px; flex: none; }
+.tf-barra { flex: 1; height: 6px; border-radius: 3px; background: var(--fill-2); overflow: hidden; }
+.tf-barra i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--accent); transition: width .5s cubic-bezier(.16, 1, .3, 1); }
+.tf-resumo { font-size: 14px; color: var(--ink-2); white-space: nowrap; }
+
+.tf ::-webkit-scrollbar { width: 6px; }
+.tf ::-webkit-scrollbar-thumb { background: var(--fill-3); border-radius: 3px; }

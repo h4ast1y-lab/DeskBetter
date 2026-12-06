@@ -133,6 +133,7 @@ function fillForm() {
   $('#fClock').value = t.clock24 === false ? '12' : '24';
   $('#fSearch').value = t.searchUrl;
   $('#fGallery').value = t.galleryFolder || '';
+  renderGalleryActions();
   $('#cAccent').value = t.colors.accent;
   $('#cGlass').value = t.colors.glass;
   $('#cAlpha').value = t.colors.glassAlpha;
@@ -160,6 +161,23 @@ function renderLayouts() {
   if (cur && !layouts.includes(cur)) opts.push([cur, `${cur} (não encontrado)`]);
   $('#fLayout').innerHTML = opts.map(([v, label]) => `<option value="${esc(v)}">${esc(label)}</option>`).join('');
   $('#fLayout').value = cur;
+}
+
+// Funções das imagens da galeria, pela posição (a galeria mostra as 4 mais recentes da pasta).
+const GALLERY_ACTIONS = [['pasta', 'Abrir a pasta'], ['tarefas', 'Tarefas do dia']];
+const GALLERY_SLOTS = ['1ª imagem (em cima, à esquerda)', '2ª imagem (em cima, à direita)', '3ª imagem (embaixo, à esquerda)', '4ª imagem (embaixo, à direita)'];
+function renderGalleryActions() {
+  const t = state.cur;
+  const acts = t.galleryActions || ['tarefas', 'pasta', 'pasta', 'pasta'];
+  $('#galFuncs').innerHTML = GALLERY_SLOTS.map((label, i) => `
+    <label>${label}<select data-i="${i}">${GALLERY_ACTIONS.map(([v, l]) => `<option value="${v}" ${acts[i] === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`).join('');
+  $$('#galFuncs select').forEach((sel) => sel.addEventListener('change', () => {
+    const next = [...(state.cur.galleryActions || acts)];
+    next[Number(sel.dataset.i)] = sel.value;
+    state.cur.galleryActions = next;
+    changed();
+  }));
+  $('#fTasksAuto').checked = t.tasksAutoOpen !== false;
 }
 
 function changed() {
@@ -191,6 +209,7 @@ function bindForm() {
     renderIconSize();
   });
 
+  $('#fTasksAuto').addEventListener('change', (e) => { state.cur.tasksAutoOpen = e.target.checked; changed(); });
   $('#btnGallery').addEventListener('click', async () => {
     const p = await api.pickFolder();
     if (p) { state.cur.galleryFolder = p; $('#fGallery').value = p; changed(); }

@@ -116,6 +116,9 @@ function registerIpc(v) {
   handle('agenda:raise', 'host', () => v.desktop.raiseStage());
   handle('agenda:lower', 'host', () => { v.desktop.lowerStage(); });
   handle('agenda:range', 'host', (from, to) => v.agenda()?.range(from, to) ?? {});
+  handle('agenda:pending', 'host', (today) => v.agenda()?.pending(today) ?? []);
+  // Bloco de tarefas do dia: abre sozinho na primeira vez do dia (main.js decide e marca).
+  handle('tasks:autoOpen', 'host', (today) => v.tasksAutoOpen(today));
   handle('agenda:update', 'host', (op) => v.agenda()?.update(op) ?? { ok: false, error: 'Agenda indisponível' });
   handle('boxes:icon', 'host', (id) => icon(itemIcon(v.boxActions.itemOf(id))));
   handle('boxes:open', 'host', (id) => { v.boxActions.open(id); });

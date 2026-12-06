@@ -6,6 +6,10 @@ const store = require('./store');
 
 const KINDS = ['tarefa', 'lembrete', 'nota'];
 const REPEATS = ['nao', 'semana', 'mes', 'ano'];
+// Turno de uma tarefa (bloco de tarefas do dia): '' é "qualquer hora".
+const TURNOS = ['manha', 'tarde', 'noite'];
+// Tarefas não feitas de até tantos dias atrás aparecem em "Ficou para trás" no bloco do dia.
+const PENDING_DAYS = 14;
 const MARKS = ['vermelho', 'laranja', 'amarelo', 'verde', 'azul', 'roxo', 'rosa'];
 const MAX_TEXT = { tarefa: 300, lembrete: 300, nota: 5000 };
 // Lembrete que passou com o Vitral fechado (PC desligado, por exemplo) ainda avisa por até 6 horas.
@@ -27,6 +31,7 @@ function isDate(s) {
   return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
 }
 const isTime = (s) => typeof s === 'string' && TIME.test(s);
+const turnoOf = (kind, t) => (kind === 'tarefa' && TURNOS.includes(t) ? t : '');
 
 function addDays(s, n) {
   const d = dateOf(s);
@@ -71,7 +76,7 @@ function itemsOn(state, day) {
     .filter((it) => occursOn(it, day))
     .map((it) => ({
       id: it.id, kind: it.kind, text: it.text, time: it.time, repeat: it.repeat,
-      date: it.date, created: it.created, done: it.doneOn.includes(day),
+      date: it.date, created: it.created, done: it.doneOn.includes(day), turno: it.turno || '',
     }))
     .sort(compare);
 }
@@ -112,7 +117,7 @@ function apply(state, op, now = Date.now()) {
       if (op.kind === 'lembrete' && !time) return fail('O lembrete precisa de uma hora');
       const repeat = REPEATS.includes(op.repeat) ? op.repeat : 'nao';
       const id = crypto.randomUUID();
-      state.items.push({ id, kind: op.kind, date: op.date, text, time, repeat, doneOn: [], notifiedOn: [], created: now });
+      state.items.push({ id, kind: op.kind, date: op.date, text, time, repeat, turno: turnoOf(op.kind, op.turno), doneOn: [], notifiedOn: [], created: now });
       return { ok: true, id };
     }
     case 'edit': {
@@ -133,6 +138,10 @@ function apply(state, op, now = Date.now()) {
         if (!REPEATS.includes(op.repeat)) return fail('Repetição inválida');
         it.repeat = op.repeat;
       }
+      if (op.turno !== undefined && it.kind === 'tarefa') {
+        if (op.turno !== '' && !TURNOS.includes(op.turno)) return fail('Turno inválido');
+        it.turno = op.turno;
+      }
       return { ok: true, id: it.id };
     }
     case 'toggle': {
@@ -141,6 +150,19 @@ function apply(state, op, now = Date.now()) {
       if (!isDate(op.date) || !occursOn(it, op.date)) return fail('Data inválida');
       it.doneOn = it.doneOn.includes(op.date) ? it.doneOn.filter((d) => d !== op.date) : [...it.doneOn, op.date];
       return { ok: true, id: it.id };
+    }
+    // Leva tarefas que ficaram para trás (sem repetição e não feitas) para outro dia.
+    case 'move': {
+      if (!isDate(op.date)) return fail('Data inválida');
+      const ids = Array.isArray(op.ids) ? op.ids : [op.id];
+      const moving = ids.map((id) => findItem(state, id))
+        .filter((it) => it && it.kind === 'tarefa' && it.repeat === 'nao' && !it.doneOn.includes(it.date));
+      if (!moving.length) return fail('Tarefa não encontrada');
+      for (const it of moving) {
+        it.date = op.date;
+        it.doneOn = [];
+      }
+      return { ok: true, ids: moving.map((it) => it.id) };
     }
     case 'remove': {
       const before = state.items.length;
@@ -157,6 +179,17 @@ function apply(state, op, now = Date.now()) {
     default:
       return fail('Pedido inválido');
   }
+}
+
+// Tarefas sem repetição de dias anteriores (até PENDING_DAYS atrás) que não foram feitas, das mais
+// novas para as mais antigas.
+function pending(state, today, days = PENDING_DAYS) {
+  if (!isDate(today)) return [];
+  const first = addDays(today, -days);
+  return state.items
+    .filter((it) => it.kind === 'tarefa' && it.repeat === 'nao' && it.date < today && it.date >= first && !it.doneOn.includes(it.date))
+    .sort((a, b) => (a.date === b.date ? a.created - b.created : a.date < b.date ? 1 : -1))
+    .map((it) => ({ id: it.id, kind: it.kind, text: it.text, time: it.time, date: it.date, turno: it.turno || '', repeat: it.repeat, done: false }));
 }
 
 // Lembretes cuja hora chegou e que ainda não avisaram naquele dia.
@@ -198,6 +231,7 @@ function check(data) {
     text: it.text,
     time: it.kind !== 'nota' && isTime(it.time) ? it.time : '',
     repeat: REPEATS.includes(it.repeat) ? it.repeat : 'nao',
+    turno: turnoOf(it.kind, it.turno),
     doneOn: dates(it.doneOn),
     notifiedOn: dates(it.notifiedOn),
     created: Number.isFinite(it.created) ? it.created : 0,
@@ -219,6 +253,7 @@ function createAgenda({ file, onChange = () => {} }) {
   const state = load(file);
   return {
     range: (from, to) => range(state, from, to),
+    pending: (today) => pending(state, today),
     update(op) {
       const r = apply(state, op);
       if (r.ok) {
@@ -236,6 +271,6 @@ function createAgenda({ file, onChange = () => {} }) {
 }
 
 module.exports = {
-  KINDS, REPEATS, MARKS, isDate, isTime, addDays, occursOn, itemsOn, range, apply, dueReminders, markNotified,
+  KINDS, REPEATS, MARKS, TURNOS, pending, isDate, isTime, addDays, occursOn, itemsOn, range, apply, dueReminders, markNotified,
   load, save, emptyState, createAgenda,
 };

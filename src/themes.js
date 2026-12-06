@@ -45,7 +45,16 @@ function defaults() {
       { name: 'X', url: 'https://x.com' },
     ],
     galleryFolder: path.join(HOME, 'Pictures'),
+    // O que cada imagem da galeria faz ao ser clicada, pela posição (1ª a 4ª): GALLERY_ACTIONS.
+    galleryActions: ['tarefas', 'pasta', 'pasta', 'pasta'],
+    tasksAutoOpen: true, // bloco de tarefas do dia abre sozinho na primeira vez do dia
   };
+}
+
+const GALLERY_ACTIONS = ['pasta', 'tarefas'];
+function normalizeGalleryActions(a) {
+  const d = defaults().galleryActions;
+  return d.map((def, i) => (Array.isArray(a) && GALLERY_ACTIONS.includes(a[i]) ? a[i] : def));
 }
 
 // Tamanho dos ícones das caixas: um nome antigo ('medio'...) continua como está; o resto vira pixels válidos.
@@ -100,6 +109,8 @@ function normalize(t) {
     desktopSizes: normalizeSizes(t.desktopSizes),
     widgetPositions: normalizePositions(t.widgetPositions),
     screens: normalizeScreens(t.screens),
+    galleryActions: normalizeGalleryActions(t.galleryActions),
+    tasksAutoOpen: t.tasksAutoOpen !== false,
     ...normalizeWallpapers(t),
   };
 }
@@ -157,4 +168,4 @@ function createThemeStore({ dir, seedDir }) {
   return { dir, list, get, save, remove };
 }
 
-module.exports = { createThemeStore, defaults, normalize, isThemeId, themeWallpaper, themePreview };
+module.exports = { GALLERY_ACTIONS, createThemeStore, defaults, normalize, isThemeId, themeWallpaper, themePreview };

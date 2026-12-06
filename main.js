@@ -2,7 +2,7 @@
 // ordem elas começam; cada parte mora em src/ (o README explica onde fica cada coisa).
 const path = require('path');
 const { spawn } = require('child_process');
-const { app, dialog, shell } = require('electron');
+const { app, dialog, shell, powerMonitor } = require('electron');
 
 const { registerSchemes, registerProtocols, vfileUrl } = require('./src/app/protocols');
 const { createEditor } = require('./src/app/editor');
@@ -14,7 +14,7 @@ const { APP_ID, APP_ICON, launchTarget } = require('./src/app/identity');
 const { createSettings } = require('./src/settings');
 const { createThemeStore, defaults: themeDefaults } = require('./src/themes');
 const { createProfile } = require('./src/profile');
-const { createAgenda } = require('./src/agenda');
+const { createAgenda, isDate: isAgendaDate } = require('./src/agenda');
 const { createStartup, createLaunchShortcuts } = require('./src/startup');
 const { applyTheme } = require('./src/apply');
 const we = require('./src/wallpaperEngine');
@@ -112,6 +112,18 @@ function reapplyWallpaper() {
     if (theme) we.applyThemeWallpapers(theme).catch(() => {});
   }, 3000);
 }
+
+// ---------- bloco de tarefas do dia ----------
+// Abre sozinho na primeira vez de cada dia em que a área de trabalho aparece (Vitral abrindo, PC
+// voltando da suspensão ou desbloqueado), se o tema não desligou. today: 'aaaa-mm-dd' local.
+function tasksAutoOpen(today) {
+  const t = desktop.currentTheme();
+  if (!t || t.tasksAutoOpen === false || !isAgendaDate(today)) return false;
+  if (settings.get().tasksShownOn === today) return false;
+  settings.set({ tasksShownOn: today });
+  return true;
+}
+const askTasksOpen = () => desktop.send('tasks:open');
 
 // ---------- navegador ----------
 function openUrl(web) {
@@ -257,6 +269,7 @@ app.whenReady().then(async () => {
     openUrl,
     exportBrowserTheme,
     agenda: () => agenda,
+    tasksAutoOpen,
     browser: () => browser,
     wallpapers: () => we.listWallpapers(),
     status: () => ({
@@ -292,6 +305,10 @@ app.whenReady().then(async () => {
   await step('agenda', () => {
     agenda = createAgenda({ file: dataPath('agenda.json'), onChange: () => desktop.send('agenda:changed') });
     startReminders({ agenda, icon: APP_ICON, onOpen: (day) => desktop.send('agenda:open', day) });
+  });
+  await step('tarefas do dia', () => {
+    powerMonitor.on('resume', () => setTimeout(askTasksOpen, 3000));
+    powerMonitor.on('unlock-screen', () => setTimeout(askTasksOpen, 1500));
   });
   await step('ícones do Windows', startIconsGuard);
   await step('iniciar com o Windows', applyStartDefault);

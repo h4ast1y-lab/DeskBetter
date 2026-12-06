@@ -155,3 +155,39 @@ test('arquivo estragado não apaga a agenda', () => {
   const c = ag.load(file);
   assert.ok(c.items.some((it) => it.text === 'dia 27'), 'gravar de novo não perde o dia 27');
 });
+
+test('tarefas do dia: turno, pendentes e levar para hoje', () => {
+  const st = ag.emptyState();
+  const a = ag.apply(st, { type: 'add', kind: 'tarefa', date: '2026-12-05', text: 'Ler', turno: 'manha' }, 1);
+  const b = ag.apply(st, { type: 'add', kind: 'tarefa', date: '2026-12-04', text: 'Rezar', turno: 'noite' }, 2);
+  const c = ag.apply(st, { type: 'add', kind: 'tarefa', date: '2026-12-05', text: 'Feita' }, 3);
+  ag.apply(st, { type: 'add', kind: 'tarefa', date: '2026-12-01', text: 'Toda semana', repeat: 'semana' }, 4);
+  ag.apply(st, { type: 'add', kind: 'lembrete', date: '2026-12-05', text: 'L', time: '10:00', turno: 'tarde' }, 5);
+  ag.apply(st, { type: 'toggle', id: c.id, date: '2026-12-05' });
+  assert.equal(ag.itemsOn(st, '2026-12-05').find((i) => i.id === a.id).turno, 'manha');
+  assert.equal(ag.itemsOn(st, '2026-12-05').find((i) => i.kind === 'lembrete').turno, '', 'só tarefa tem turno');
+  assert.equal(ag.apply(st, { type: 'add', kind: 'tarefa', date: '2026-12-05', text: 'x', turno: 'madrugada' }).ok, true);
+
+  const pend = ag.pending(st, '2026-12-06');
+  assert.deepEqual(pend.map((p) => p.text), ['Ler', 'x', 'Rezar'], 'mais novas primeiro; sem feitas e sem repetições');
+  assert.deepEqual(ag.pending(st, '2026-12-30'), [], 'só até 14 dias atrás');
+
+  const r = ag.apply(st, { type: 'move', ids: [a.id, b.id], date: '2026-12-06' });
+  assert.equal(r.ok, true);
+  assert.deepEqual(ag.itemsOn(st, '2026-12-06').filter((i) => i.kind === 'tarefa' && i.repeat === 'nao').map((i) => i.text), ['Ler', 'Rezar']);
+  assert.equal(ag.itemsOn(st, '2026-12-06').find((i) => i.text === 'Rezar').turno, 'noite', 'turno vai junto');
+  assert.deepEqual(ag.pending(st, '2026-12-06').map((p) => p.text), ['x']);
+  assert.equal(ag.apply(st, { type: 'move', ids: [c.id], date: '2026-12-06' }).ok, false, 'feita não é levada');
+
+  assert.equal(ag.apply(st, { type: 'edit', id: a.id, turno: 'tarde' }).ok, true);
+  assert.equal(ag.apply(st, { type: 'edit', id: a.id, turno: 'xx' }).ok, false);
+});
+
+test('turno sobrevive à leitura do arquivo', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ag-turno-'));
+  const file = path.join(dir, 'agenda.json');
+  const agenda = ag.createAgenda({ file });
+  agenda.update({ type: 'add', kind: 'tarefa', date: '2026-12-06', text: 'Missa', turno: 'manha' });
+  const again = ag.createAgenda({ file });
+  assert.equal(again.range('2026-12-06', '2026-12-06')['2026-12-06'].items[0].turno, 'manha');
+});

@@ -246,6 +246,10 @@ label.inline { display: flex; align-items: center; gap: 10px; white-space: nowra
 }
 .presets button i { width: 16px; height: 16px; border-radius: 50%; }
 
+.gal-funcs { display: grid; gap: 10px; }
+.gal-funcs > span { color: var(--muted); font-size: 12px; }
+.gal-func-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; }
+.gal-funcs .toggle { justify-self: start; }
 .toggles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 
 

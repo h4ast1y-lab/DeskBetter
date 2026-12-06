@@ -1,4 +1,5 @@
-// As 4 imagens mais recentes da pasta da galeria; clicar abre a pasta.
+// As 4 imagens mais recentes da pasta da galeria. Clicar faz o que o tema escolheu para aquela
+// posição (galleryActions): abrir a pasta ou as tarefas do dia.
 export function render(root, theme, ctx) {
   const doc = root.ownerDocument;
   root.classList.add('galeria');
@@ -14,11 +15,14 @@ export function render(root, theme, ctx) {
       root.replaceChildren(vazio);
       return;
     }
-    root.replaceChildren(...srcs.slice(0, 4).map((src) => {
+    const actions = theme.galleryActions || [];
+    root.replaceChildren(...srcs.slice(0, 4).map((src, i) => {
       const img = doc.createElement('img');
       img.alt = '';
       img.src = src;
-      img.addEventListener('click', () => ctx.api.openGallery());
+      const action = actions[i] || 'pasta';
+      if (action === 'tarefas') img.title = 'Tarefas do dia';
+      img.addEventListener('click', () => (ctx.galleryAction ? ctx.galleryAction(action, img) : ctx.api.openGallery()));
       return img;
     }));
   }, () => {});

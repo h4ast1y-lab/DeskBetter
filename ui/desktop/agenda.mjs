@@ -105,7 +105,7 @@ const schemeOf = (theme) => (isLight(theme.colors.card) ? 'light' : 'dark');
 // Furos do painel, numa imagem do tamanho do palco (a camada parada em volta do painel, card.css):
 // no lugar dos widgets e das caixas, só dentro do painel parado (fora dele, o painel que cresce passa
 // por cima normalmente). O cartão cobre todos eles quando termina de crescer.
-function holesMask(holes, clip) {
+export function holesMask(holes, clip) {
   const rect = (r) => `<rect x="${r.x}" y="${r.y}" width="${r.width}" height="${r.height}" rx="${r.radius}"/>`;
   const W = 1920;
   const H = 1080;
