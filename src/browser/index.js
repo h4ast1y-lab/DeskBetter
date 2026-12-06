@@ -42,6 +42,9 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
       bookmarks: PF.cleanMarks(raw.bookmarks),
       // Ajustes de uma vez só que já foram para o LibreWolf (o antigo pinsDone = atalhos).
       applied: Array.isArray(raw.applied) ? raw.applied.filter((k) => PF.ONCE.includes(k)) : raw.pinsDone ? ['pins'] : [],
+      extensions: PF.cleanExtensions(raw.extensions),
+      // Extensões que o Vitral já pôs no perfil. Se o usuário tirar uma pelo LibreWolf, ela não volta sozinha.
+      extDone: Array.isArray(raw.extDone) ? raw.extDone.filter((id) => PF.EXTENSIONS.some((e) => e.id === id)) : [],
       exePath: typeof raw.exePath === 'string' ? raw.exePath : null,
       lastCheck: Number(raw.lastCheck) || 0,
       oldCleaned: !!raw.oldCleaned,
@@ -118,6 +121,54 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
     saveConfig();
   }
 
+  // ---------- extensões ----------
+  // Baixadas do addons.mozilla.org para uma pasta de espera; na hora de abrir o LibreWolf (fechado),
+  // são copiadas para a pasta "extensions" do perfil. Depois o próprio LibreWolf as atualiza.
+  const extCache = () => path.join(root(), 'extensoes');
+  const extFile = (dir, e) => path.join(dir, `${e.id}.xpi`);
+  const missing = () => PF.EXTENSIONS.filter((e) => config().extensions[e.key] && !config().extDone.includes(e.id) && !LW.exists(extFile(extCache(), e)));
+  let prefetching = null;
+  function prefetchExtensions() {
+    if (prefetching) return prefetching;
+    const list = missing();
+    if (!list.length) return Promise.resolve();
+    fs.mkdirSync(extCache(), { recursive: true });
+    prefetching = Promise.all(list.map(async (e) => {
+      try {
+        const r = await fetchFn(PF.amoUrl(e.id));
+        if (!r.ok) throw new Error(`resposta ${r.status}`);
+        const buf = Buffer.from(await r.arrayBuffer());
+        // Um .xpi é um zip; o LibreWolf ainda confere a assinatura da Mozilla ao instalar.
+        if (buf.length < 1000 || buf.length > 80 * 1048576 || buf.readUInt32LE(0) !== 0x04034b50) throw new Error('arquivo estranho');
+        const tmp = `${extFile(extCache(), e)}.baixando`;
+        fs.writeFileSync(tmp, buf);
+        fs.renameSync(tmp, extFile(extCache(), e));
+      } catch (err) { console.error(`[navegador] extensão ${e.name}:`, err.message); }
+    })).finally(() => { prefetching = null; push(); });
+    return prefetching;
+  }
+  // Só com o LibreWolf fechado: põe as que faltam e tira as que o usuário desligou no Vitral.
+  function placeExtensions() {
+    const c = config();
+    const dir = path.join(profileDir(), 'extensions');
+    for (const e of PF.EXTENSIONS) {
+      const want = c.extensions[e.key];
+      const done = c.extDone.includes(e.id);
+      try {
+        if (want && !done && LW.exists(extFile(extCache(), e))) {
+          fs.mkdirSync(dir, { recursive: true });
+          fs.copyFileSync(extFile(extCache(), e), extFile(dir, e));
+          c.extDone.push(e.id);
+        } else if (!want && done) {
+          fs.rmSync(extFile(dir, e), { force: true });
+          c.extDone = c.extDone.filter((id) => id !== e.id);
+        }
+      } catch (err) { console.error(`[navegador] extensão ${e.name}:`, err.message); }
+    }
+    saveConfig();
+  }
+  const waitAtMost = (p, ms) => Promise.race([p, new Promise((res) => setTimeout(res, ms))]);
+
   // ---------- abrir ----------
   function launch(exe, urls) {
     const args = ['-profile', profileDir(), '-allow-downgrade'];
@@ -131,7 +182,17 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
   }
 
   // Abre o navegador (e os endereços, se vierem). Sem LibreWolf, mostra a janela para baixar.
+  let launching = null;
   async function open(url = null) {
+    // Dois cliques seguidos enquanto ele ainda prepara: o segundo espera e só leva o link.
+    if (launching) {
+      await launching.catch(() => {});
+      return url ? open(url) : true;
+    }
+    launching = openNow(url);
+    try { return await launching; } finally { launching = null; }
+  }
+  async function openNow(url) {
     const urls = url && PF.isWebUrl(url) ? [url] : [];
     await findSystem();
     const cur = current();
@@ -148,6 +209,8 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
     try {
       if (!wasRunning) {
         cleanOldBrowser();
+        await waitAtMost(prefetchExtensions(), 20000);
+        placeExtensions();
         if (writeProfile()) { config().applied = [...PF.ONCE]; saveConfig(); }
         changedWhileOpen = false;
         if (cur.source === 'vitral' && !busy) LW.cleanOld(root(), [path.dirname(exe)]);
@@ -260,6 +323,15 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
     if (c.look.bg !== before.bg || newPhoto) sendBackground();
     push();
   }
+  function setExtension({ key, on } = {}) {
+    const c = config();
+    if (!PF.EXTENSIONS.some((e) => e.key === key)) return;
+    c.extensions = PF.cleanExtensions({ ...c.extensions, [key]: !!on });
+    saveConfig();
+    if (on) prefetchExtensions();
+    if (running()) changedWhileOpen = true;
+    push();
+  }
   function setPrivacy(part) {
     const c = config();
     c.privacy = PF.cleanPrivacy({ ...c.privacy, ...part });
@@ -319,6 +391,12 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
       error: lastError,
       look: { ...config().look, hasPhoto: fs.existsSync(photoFile()) },
       privacy: config().privacy,
+      extensions: PF.EXTENSIONS.map((e) => ({
+        key: e.key, name: e.name, about: e.about, on: config().extensions[e.key],
+        installed: config().extDone.includes(e.id),
+        ready: LW.exists(extFile(extCache(), e)),
+      })),
+      fetching: !!prefetching,
     };
   }
   let pushTimer = null;
@@ -384,6 +462,7 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
     downloadPage: () => shell.openExternal('https://librewolf.net/installation/windows/'),
     look: (part) => setLook(part && typeof part === 'object' ? part : {}),
     privacy: (part) => setPrivacy(part && typeof part === 'object' ? part : {}),
+    extension: (part) => setExtension(part && typeof part === 'object' ? part : {}),
     photo: () => pickPhoto().catch((err) => dialog.showErrorBox('Navegador Vitral', err.message)),
     exportTheme: () => exportChromeTheme().catch((err) => dialog.showErrorBox('Navegador Vitral', err.message)),
   };
@@ -392,6 +471,9 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
     const out = await COMMANDS[name](typeof arg === 'string' ? arg.slice(0, 200) : arg);
     return name === 'ready' || name === 'update' ? out : null;
   });
+
+  // Deixa as extensões baixadas antes da primeira abertura, sem atrasar o início do Vitral.
+  setTimeout(() => { findSystem().then(() => { if (current()) prefetchExtensions(); }).catch(() => {}); }, 30000);
 
   return { open, openSettings, applyTheme, exportChromeTheme, isOpen: () => running() };
 }

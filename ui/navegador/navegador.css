@@ -136,3 +136,5 @@ input[type=text] {
 input[type=text]:focus { border-color: var(--accent); }
 .panel::-webkit-scrollbar { width: 8px; }
 .panel::-webkit-scrollbar-thumb { border-radius: 8px; background: rgba(255, 255, 255, .15); }
+.ext-name { font-weight: 600; }
+.ext-tag { margin-left: 6px; font-style: normal; font-size: 11px; color: color-mix(in srgb, var(--accent) 70%, #fff); }

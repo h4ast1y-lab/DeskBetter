@@ -66,8 +66,41 @@ function renderLook(s) {
   set('fingerprint', P.fingerprint); set('clearOnClose', P.clearOnClose); set('strictDns', P.strictDns);
 }
 
+function renderExtensions(s) {
+  const box = $('exts');
+  const status = (e) => (!e.on ? '' : e.installed ? 'instalada' : e.ready ? 'entra quando o navegador abrir' : s.fetching ? 'baixando…' : 'entra quando o navegador abrir');
+  if (box.children.length !== s.extensions.length) {
+    box.replaceChildren(...s.extensions.map((e) => {
+      const label = document.createElement('label');
+      label.className = 'check';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.dataset.key = e.key;
+      input.onchange = () => api.cmd('extension', { key: e.key, on: input.checked });
+      const text = document.createElement('span');
+      const name = document.createElement('b');
+      name.className = 'ext-name';
+      const tag = document.createElement('em');
+      tag.className = 'ext-tag';
+      const about = document.createElement('small');
+      text.append(name, tag, about);
+      label.append(input, text);
+      return label;
+    }));
+  }
+  s.extensions.forEach((e, i) => {
+    const label = box.children[i];
+    const input = label.querySelector('input');
+    if (document.activeElement !== input) input.checked = e.on;
+    label.querySelector('.ext-name').textContent = e.name;
+    label.querySelector('.ext-tag').textContent = status(e);
+    label.querySelector('small').textContent = e.about;
+  });
+}
+
 function render(s) {
   state = s;
+  renderExtensions(s);
   renderStatus(s);
   renderLook(s);
 }

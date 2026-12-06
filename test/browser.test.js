@@ -127,3 +127,14 @@ test('perfil livre ou em uso', () => {
   }
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('extensões: lista, escolhas e endereço no site da Mozilla', () => {
+  assert.deepStrictEqual(PF.cleanExtensions(null), { bitwarden: true, darkreader: true, onetab: true, containers: true });
+  assert.deepStrictEqual(PF.cleanExtensions({ onetab: false, outra: true }), { bitwarden: true, darkreader: true, onetab: false, containers: true });
+  assert.strictEqual(PF.amoUrl('{446900e4-71c2-419f-a6a7-df9c091e268b}'), 'https://addons.mozilla.org/firefox/downloads/latest/%7B446900e4-71c2-419f-a6a7-df9c091e268b%7D/latest.xpi');
+  assert.strictEqual(new Set(PF.EXTENSIONS.map((e) => e.id)).size, PF.EXTENSIONS.length);
+  const p = prefsOf(PF.userJs({ theme: NOITE }));
+  assert.strictEqual(p['extensions.autoDisableScopes'], 14); // só as da pasta do perfil entram sem perguntar
+  assert.strictEqual(p['extensions.startupScanScopes'], 1);
+  assert.strictEqual(p['cookiebanners.service.mode'], 1);
+});

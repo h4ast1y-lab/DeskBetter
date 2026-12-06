@@ -6,6 +6,16 @@ const LOOK = { bg: 'none', dim: 35, blur: 0, greeting: 'Navegar com calma', mark
 const PRIVACY = { fingerprint: true, clearOnClose: true, strictDns: false };
 const DOH = 'https://dns.quad9.net/dns-query';
 
+// Extensões que o Vitral põe no perfil (baixadas do addons.mozilla.org, assinadas pela Mozilla).
+// De privacidade, só as que somam ao que o LibreWolf e o uBlock Origin já fazem.
+const EXTENSIONS = [
+  { key: 'bitwarden', id: '{446900e4-71c2-419f-a6a7-df9c091e268b}', name: 'Bitwarden', about: 'Cofre de senhas aberto e cifrado, sincroniza com o celular.' },
+  { key: 'darkreader', id: 'addon@darkreader.org', name: 'Dark Reader', about: 'Modo escuro em qualquer site.' },
+  { key: 'onetab', id: 'extension@one-tab.com', name: 'OneTab', about: 'Junta todas as abas numa lista e libera memória.' },
+  { key: 'containers', id: '@testpilot-containers', name: 'Multi-Account Containers', about: 'Separa sites em caixas (trabalho, banco, compras): um não vê os cookies do outro.' },
+];
+const amoUrl = (id) => `https://addons.mozilla.org/firefox/downloads/latest/${encodeURIComponent(id)}/latest.xpi`;
+
 const clamp = (v, lo, hi, d) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Math.max(lo, Math.min(hi, Math.round(Number(v)))) : d);
 function cleanLook(raw = {}) {
   const r = raw && typeof raw === 'object' ? raw : {};
@@ -18,6 +28,11 @@ function cleanLook(raw = {}) {
     compact: !!r.compact,
     tabs: r.tabs === 'pilula' ? 'pilula' : 'vitral',
   };
+}
+// Quais extensões o usuário quer (todas ligadas por padrão).
+function cleanExtensions(raw = {}) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  return Object.fromEntries(EXTENSIONS.map((e) => [e.key, r[e.key] === undefined ? true : !!r[e.key]]));
 }
 function cleanPrivacy(raw = {}) {
   const r = raw && typeof raw === 'object' ? raw : {};
@@ -112,6 +127,13 @@ function userPrefs({ theme, look, privacy, marks = [], once = [] } = {}) {
     'privacy.clearOnShutdown.sessions': P.clearOnClose,
     'privacy.clearOnShutdown_v2.cache': true,
     'privacy.globalprivacycontrol.enabled': true,
+    // Avisos de cookies recusados sozinhos, quando o site tem regra conhecida.
+    'cookiebanners.service.mode': 1,
+    'cookiebanners.service.mode.privateBrowsing': 1,
+    // Extensões postas pelo Vitral na pasta do perfil entram ligadas, sem pedir confirmação.
+    // As de outros programas (pastas do Windows) continuam pedindo.
+    'extensions.autoDisableScopes': 14,
+    'extensions.startupScanScopes': 1, // olha a pasta do perfil ao abrir (é onde o Vitral põe as extensões)
     // DNS cifrado (Quad9): com volta ao DNS comum, ou sempre (modo 3).
     'network.trr.mode': P.strictDns ? 3 : 2,
     'network.trr.uri': DOH,
@@ -323,4 +345,4 @@ ${NEWTAB} {
 `;
 }
 
-module.exports = { ONCE, userJs, userPrefs, userChrome, userContent, palette, cleanLook, cleanPrivacy, cleanMarks, isWebUrl, cssString, LOOK, PRIVACY };
+module.exports = { EXTENSIONS, amoUrl, cleanExtensions, ONCE, userJs, userPrefs, userChrome, userContent, palette, cleanLook, cleanPrivacy, cleanMarks, isWebUrl, cssString, LOOK, PRIVACY };
