@@ -33,3 +33,14 @@ test('turno pela hora quando a tarefa não tem', () => {
   assert.equal(turnoOf({ turno: '', time: '19:00' }), 'noite');
   assert.equal(turnoOf({ turno: '', time: '' }), '');
 });
+
+test('dentro do vidro maior: ocupa o meio inteiro, sem passar da borda', () => {
+  const panel = R(150, 110, 1620, 750);
+  const b30 = R(180, 140, 1560, 690);
+  const b = blockRect(padrao, { bounds: b30, max: { width: 860, height: b30.height } });
+  assert.equal(b.covers, false);
+  assert.ok(padrao.every((o) => !cruza(b, o)));
+  assert.ok(b.x >= panel.x && b.y >= panel.y && b.x + b.width <= panel.x + panel.width && b.y + b.height <= panel.y + panel.height);
+  assert.equal(b.y, 140);
+  assert.equal(b.height, 690);
+});

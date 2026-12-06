@@ -348,7 +348,13 @@ function openTasks(img) {
   const L = current.layout;
   const obstacles = [...stageHoles()];
   if (stage.palco.calendar) obstacles.push(stage.palco.calendar);
-  const target = blockRect(obstacles, { bounds: { x: 0, y: 0, width: 1920, height: 1080 - 52 } });
+  // Dentro do vidro maior (com a mesma folga que os widgets têm da borda dele); sem ele, a tela toda.
+  const p = stage.palco.panel;
+  const inset = 30;
+  const bounds = p
+    ? { x: p.x + inset, y: p.y + inset, width: p.width - 2 * inset, height: p.height - 2 * inset }
+    : { x: 0, y: 0, width: 1920, height: 1080 - 52 };
+  const target = blockRect(obstacles, { bounds, max: { width: 860, height: bounds.height } });
   let from = null;
   const gal = open.get('Galeria');
   if (img && gal && img.ownerDocument === gal.win.document && current.cards.Galeria) {
