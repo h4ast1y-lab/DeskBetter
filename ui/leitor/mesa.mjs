@@ -112,6 +112,7 @@ export function criarMesa({ mesa, mundo, folhas, limitesExtras = () => null, onV
       quadro = requestAnimationFrame(() => {
         quadro = null;
         atualizar({ rapido: true });
+        alinharFolhas();
         onVista(v);
       });
     }
@@ -259,14 +260,38 @@ export function criarMesa({ mesa, mundo, folhas, limitesExtras = () => null, onV
     return pags.filter((p) => p.y + p.h >= y0 && p.y <= y1 && p.x + p.w >= x0 && p.x <= x1);
   }
 
+  // Folha nítida. O navegador suaviza toda imagem que passa por um transform (a mesa usa scale), e
+  // isso borra as letras mesmo quando a imagem tem o tamanho certo. Então:
+  // 1) o canto da imagem vai para o pixel da tela mais perto (a posição da página quase nunca é
+  //    inteira: arrasto, zoom no cursor, páginas centralizadas). A mesa começa em (0, 0) da janela;
+  // 2) quando a imagem está exatamente no zoom da tela (1 pixel do bitmap = 1 pixel da tela), ela é
+  //    copiada pixel a pixel (classe "nitida"), sem suavizar. No meio de um zoom, ou esperando a
+  //    imagem nova, fica a suavização normal.
+  function alinhar(p) {
+    const c = p.canvas;
+    if (!c) return;
+    const r = dpr();
+    const k = U / p.escala; // pixels do mundo por pixel do bitmap
+    const sx = (v.x + p.x * v.z) * r;
+    const sy = (v.y + p.y * v.z) * r;
+    const dx = (Math.round(sx) - sx) / r / v.z;
+    const dy = (Math.round(sy) - sy) / r / v.z;
+    c.style.transform = `translate(${dx}px, ${dy}px) scale(${k})`;
+    c.classList.toggle('nitida', Math.abs((v.z * r * k) - 1) < 0.001);
+  }
+  function alinharFolhas() {
+    for (const p of pags) if (p.canvas) alinhar(p);
+  }
+
   function atualizar({ rapido = false } = {}) {
     if (!pags.length) return;
     const perto = visiveis(0.6);
     const ver = new Set(perto);
     for (const p of perto) {
       const s = desejada(p);
-      // Durante o movimento só desenha quem ainda não tem imagem; o zoom certo vem quando parar.
-      const precisa = !p.canvas || (!rapido && (p.escala < s * 0.85 || p.escala > s * 1.6));
+      // Durante o movimento só desenha quem ainda não tem imagem; quando parar, a imagem é refeita
+      // no zoom exato (uma folha esticada, mesmo pouco, fica borrada).
+      const precisa = !p.canvas || (!rapido && Math.abs(p.escala / s - 1) > 0.005);
       if (precisa && !p.tarefa) fila.add(p);
       if (!p.texto) desenharTexto(p);
     }
@@ -323,9 +348,14 @@ export function criarMesa({ mesa, mundo, folhas, limitesExtras = () => null, onV
     if (g !== geracao) return;
     // Troca a imagem velha pela nova só agora (sem piscar em branco).
     if (p.canvas) { p.canvas.width = 0; p.canvas.remove(); }
+    // A imagem tem o tamanho do bitmap e é reduzida por transform (sem arredondar o tamanho): no zoom
+    // em que foi desenhada, cada pixel do bitmap cai em um pixel da tela.
+    canvas.style.width = `${canvas.width}px`;
+    canvas.style.height = `${canvas.height}px`;
     p.canvas = canvas;
     p.escala = s;
     p.el.prepend(canvas);
+    alinhar(p);
     p.el.classList.add('pronta');
     onPaginaPronta(p.i);
   }

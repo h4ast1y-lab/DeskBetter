@@ -44,7 +44,9 @@ body {
   --scale-round-x: 1px;
   --scale-round-y: 1px;
 }
-.pagina canvas.folha { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 2px; }
+.pagina canvas.folha { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+/* No zoom exato da tela, a folha é copiada pixel a pixel (sem a suavização que borra as letras). */
+.pagina canvas.folha.nitida { image-rendering: pixelated; }
 .pagina .numero {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 40px; font-weight: 600;
   color: rgba(0, 0, 0, .08); pointer-events: none;
@@ -53,8 +55,9 @@ body {
 /* Cor da página: sépia e noite só mexem na imagem da folha (o texto selecionável fica igual). */
 body.sepia .pagina { background: #f4ecd8; }
 body.sepia .pagina canvas.folha { filter: sepia(.32) saturate(1.15) brightness(.97) contrast(.98); }
-body.noite .pagina { background: #1b1b1f; }
-body.noite .pagina canvas.folha { filter: invert(.9) hue-rotate(180deg) brightness(.95) contrast(.92); }
+/* Noite: branco vira #141414 e o preto vira #ebebeb (contraste alto, sem o branco puro que ofusca). */
+body.noite .pagina { background: #141414; }
+body.noite .pagina canvas.folha { filter: invert(.92) hue-rotate(180deg); }
 
 /* Camada de texto do pdf.js (regras vindas do pdf_viewer.css, licença Apache 2.0). */
 .textLayer {
