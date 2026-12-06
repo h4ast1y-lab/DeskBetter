@@ -3,6 +3,7 @@
 const fs = require('fs');
 const { BrowserWindow } = require('electron');
 const { pageUrl } = require('./protocols');
+const { brandWindow } = require('./identity');
 
 function createEditor({ preload, icon, isQuitting }) {
   let win = null;
@@ -23,6 +24,7 @@ function createEditor({ preload, icon, isQuitting }) {
       ...(fs.existsSync(icon) ? { icon } : {}),
       webPreferences: { preload, contextIsolation: true, sandbox: true },
     });
+    brandWindow(win);
     win.loadURL(pageUrl('index.html'));
     win.once('ready-to-show', () => win.show());
     // Arrastar um arquivo para a janela não pode trocar o editor por ele.

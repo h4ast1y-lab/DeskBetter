@@ -11,6 +11,7 @@ const { chromeTheme, folderName } = require('./chromeTheme');
 const { hex, themePalette } = require('../color');
 const store = require('../store');
 const { pageUrl } = require('../app/protocols');
+const { brandWindow } = require('../app/identity');
 
 const UPDATE_EVERY = 3 * 24 * 3600 * 1000; // procura versão nova do LibreWolf a cada 3 dias
 const BG_FILE = 'vitral-fundo.jpg';
@@ -372,6 +373,7 @@ function createBrowser({ preload, icon, getTheme }) {
       ...(icon && fs.existsSync(icon) ? { icon } : {}),
       webPreferences: { preload, contextIsolation: true, sandbox: true, spellcheck: false },
     });
+    brandWindow(win);
     win.loadURL(pageUrl('navegador/index.html'));
     win.once('ready-to-show', () => win.show());
     win.webContents.on('will-navigate', (e) => e.preventDefault());

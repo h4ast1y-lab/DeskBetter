@@ -11,6 +11,7 @@ const { createTray } = require('./src/app/tray');
 const { startReminders } = require('./src/app/reminders');
 const { createBoxActions } = require('./src/app/boxActions');
 const { registerIpc } = require('./src/app/ipc');
+const { APP_ID, APP_ICON, launchTarget } = require('./src/app/identity');
 const { createSettings } = require('./src/settings');
 const { createThemeStore, defaults: themeDefaults } = require('./src/themes');
 const { createProfile } = require('./src/profile');
@@ -28,7 +29,6 @@ const w32 = require('./src/native/win32');
 const { createBrowser } = require('./src/browser');
 
 const UI_DIR = path.join(__dirname, 'ui');
-const APP_ICON = path.join(__dirname, 'installer', 'vitral.ico');
 const PRELOAD = path.join(__dirname, 'preload.js');
 // Widgets que o tema liga e desliga (chave no tema, nome no editor).
 const WIDGETS = [
@@ -45,11 +45,13 @@ const WIDGETS = [
 const isPrimary = app.requestSingleInstanceLock();
 if (!isPrimary) app.quit();
 registerSchemes();
+// Ícone e nome do Vitral na barra de tarefas, e não os do Electron (src/app/identity.js).
+app.setAppUserModelId(APP_ID);
 
 let quitting = false;
 const dataPath = (...p) => path.join(app.getPath('userData'), ...p);
 const editor = createEditor({ preload: PRELOAD, icon: APP_ICON, isQuitting: () => quitting });
-// Abrir o Vitral de novo (Vitral.exe) só traz o editor para a frente.
+// Abrir o Vitral de novo (atalho) só traz o editor para a frente.
 app.on('second-instance', () => app.whenReady().then(() => editor.show()));
 
 // Dados do usuário (%APPDATA%\vitral), abertos quando o app fica pronto.
@@ -158,8 +160,7 @@ const legacyLoginItem = () => ({ path: process.execPath, args: [app.getAppPath()
 let startup = null;
 const getStartup = () => startup ??= createStartup({
   startupDir: path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup'),
-  execPath: process.execPath,
-  appPath: app.getAppPath(),
+  ...launchTarget(),
   writeShortcut: (file, operation, options) => shell.writeShortcutLink(file, operation, options),
   legacyIsOn: () => app.getLoginItemSettings(legacyLoginItem()).openAtLogin,
   removeLegacy: () => app.setLoginItemSettings({ openAtLogin: false, ...legacyLoginItem() }),
@@ -185,9 +186,7 @@ function ensureLaunchShortcuts() {
   createLaunchShortcuts({
     menuDir: path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
     desktopDir: app.getPath('desktop'),
-    execPath: process.execPath,
-    appPath: app.getAppPath(),
-    icon: APP_ICON,
+    ...launchTarget(),
     writeShortcut: (file, operation, options) => shell.writeShortcutLink(file, operation, options),
   }).ensure({ firstRun });
   if (firstRun) settings.set({ launchShortcutsCreated: true });

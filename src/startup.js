@@ -7,9 +7,22 @@ const path = require('path');
 
 const SHORTCUT_NAME = 'Vitral.lnk';
 
-function createStartup({ startupDir, execPath, appPath, writeShortcut, legacyIsOn = () => false, removeLegacy }) {
+// Todo atalho do Vitral abre o electron.exe com a pasta do app e leva o ícone e o AppUserModelID
+// do Vitral (src/app/identity.js), para a barra de tarefas mostrar o Vitral, e não o Electron.
+function shortcutOptions({ execPath, appPath, icon, appId }, { extraArgs = '', description }) {
+  return {
+    target: execPath,
+    args: `"${appPath}"${extraArgs}`,
+    cwd: appPath,
+    description,
+    ...(icon ? { icon, iconIndex: 0 } : {}),
+    ...(appId ? { appUserModelId: appId } : {}),
+  };
+}
+
+function createStartup({ startupDir, execPath, appPath, icon, appId, writeShortcut, legacyIsOn = () => false, removeLegacy }) {
   const file = path.join(startupDir, SHORTCUT_NAME);
-  const options = () => ({ target: execPath, args: `"${appPath}" --hidden`, cwd: appPath, description: 'Vitral' });
+  const options = () => shortcutOptions({ execPath, appPath, icon, appId }, { extraArgs: ' --hidden', description: 'Vitral' });
 
   const isOn = () => fs.existsSync(file);
 
@@ -35,11 +48,11 @@ function createStartup({ startupDir, execPath, appPath, writeShortcut, legacyIsO
 }
 
 // Atalhos "Vitral" no Menu Iniciar e na Área de Trabalho, direto para o electron.exe com a pasta do
-// app. Antes apontavam para o Vitral.exe (lançador compilado sem assinatura), que o Defender
+// app. O do Iniciar também é o que o Windows usa para achar o ícone e o nome do AppUserModelID. Antes apontavam para o Vitral.exe (lançador compilado sem assinatura), que o Defender
 // apaga como falso positivo. O do Iniciar é sempre refeito; o da Área de Trabalho só é criado na
 // primeira vez (firstRun) e, depois, só refeito se ainda existir: apagado pelo usuário, fica apagado.
-function createLaunchShortcuts({ menuDir, desktopDir, execPath, appPath, icon, writeShortcut }) {
-  const options = () => ({ target: execPath, args: `"${appPath}"`, cwd: appPath, description: 'Abrir o Vitral', icon, iconIndex: 0 });
+function createLaunchShortcuts({ menuDir, desktopDir, execPath, appPath, icon, appId, writeShortcut }) {
+  const options = () => shortcutOptions({ execPath, appPath, icon, appId }, { description: 'Abrir o Vitral' });
 
   function write(dir) {
     fs.mkdirSync(dir, { recursive: true });

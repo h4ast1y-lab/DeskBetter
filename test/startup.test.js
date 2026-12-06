@@ -87,7 +87,7 @@ function setupLaunch() {
   const icon = String.raw`${appPath}\installer\vitral.ico`;
   const written = [];
   const shortcuts = createLaunchShortcuts({
-    menuDir, desktopDir, execPath, appPath, icon,
+    menuDir, desktopDir, execPath, appPath, icon, appId: 'Vitral',
     writeShortcut: (file, operation, options) => {
       written.push({ file, operation, options });
       fs.writeFileSync(file, JSON.stringify(options));
@@ -100,7 +100,7 @@ function setupLaunch() {
 test('atalhos: na primeira vez cria "Vitral" no Iniciar e na Área de Trabalho, direto no electron.exe', () => {
   const { shortcuts, menuDir, desktopDir, icon, written } = setupLaunch();
   shortcuts.ensure({ firstRun: true });
-  const options = { target: execPath, args: `"${appPath}"`, cwd: appPath, description: 'Abrir o Vitral', icon, iconIndex: 0 };
+  const options = { target: execPath, args: `"${appPath}"`, cwd: appPath, description: 'Abrir o Vitral', icon, iconIndex: 0, appUserModelId: 'Vitral' };
   assert.deepEqual(written, [
     { file: path.join(menuDir, 'Vitral.lnk'), operation: 'create', options },
     { file: path.join(desktopDir, 'Vitral.lnk'), operation: 'create', options },
@@ -122,4 +122,18 @@ test('atalhos: um atalho antigo na Área de Trabalho (do Vitral.exe) é refeito 
   shortcuts.ensure();
   assert.equal(written.length, 2);
   assert.equal(written[1].options.target, execPath);
+});
+
+test('início: com ícone e AppUserModelID, o atalho de início leva os dois (barra mostra o Vitral)', () => {
+  const startupDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vitral-inicializar-'));
+  const written = [];
+  const icon = String.raw`${appPath}\installer\vitral.ico`;
+  createStartup({
+    startupDir, execPath, appPath, icon, appId: 'Vitral',
+    writeShortcut: (file, operation, options) => { written.push(options); fs.writeFileSync(file, ''); return true; },
+    removeLegacy: () => {},
+  }).setOn(true);
+  assert.deepEqual(written, [{
+    target: execPath, args: `"${appPath}" --hidden`, cwd: appPath, description: 'Vitral', icon, iconIndex: 0, appUserModelId: 'Vitral',
+  }]);
 });

@@ -76,7 +76,7 @@ function New-VitralBitmap([int]$size) {
   return $bmp
 }
 
-$sizes = @(16, 32, 48, 256)
+$sizes = @(16, 20, 24, 32, 40, 48, 64, 256)
 $pngBytesList = New-Object System.Collections.Generic.List[byte[]]
 
 foreach ($s in $sizes) {
