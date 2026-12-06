@@ -74,10 +74,9 @@ test('depois de voltar, o cartão avisa para reempilhar', async () => {
   assert.deepEqual(calls, ['show', 'restack']);
 });
 
-const { bottomOrder } = require('../src/desktop/surface');
-test('para o fundo: o último aberto vai primeiro, e a ordem de abertura se mantém', () => {
+test('ordem das camadas não mexe na lista de abertura', () => {
   const names = ['Painel', 'Relogio', 'caixa:novos'];
-  assert.deepEqual(bottomOrder(names), ['caixa:novos', 'Relogio', 'Painel']);
+  assert.deepEqual(stackOrder(names), ['Painel', 'Relogio', 'caixa:novos']);
   assert.deepEqual(names, ['Painel', 'Relogio', 'caixa:novos']);
 });
 
@@ -87,7 +86,7 @@ test('cartão reaberto vai para o fim da ordem de abertura (caixas continuam aci
   remember(wins, 'caixa:novos', 'nova');
   assert.deepEqual([...wins.keys()], ['Relogio', 'caixa:novos']);
   assert.equal(wins.get('caixa:novos'), 'nova');
-  assert.deepEqual(bottomOrder([...wins.keys()]), ['caixa:novos', 'Relogio']);
+  assert.deepEqual(stackOrder([...wins.keys()]), ['Relogio', 'caixa:novos']);
 });
 
 test('palco: transparente, pode receber o teclado, nasce escondido, sem acrílico', () => {
@@ -103,5 +102,4 @@ const { stackOrder } = require('../src/desktop/surface');
 test('pilha: acrílico do calendário, palco, widgets e caixas, seja qual for a ordem de abertura', () => {
   const names = ['caixa:novos', 'Relogio', 'Palco', 'Galeria', 'Calendario', 'caixa:jogos'];
   assert.deepEqual(stackOrder(names), ['Calendario', 'Palco', 'Relogio', 'Galeria', 'caixa:novos', 'caixa:jogos']);
-  assert.deepEqual(bottomOrder(names), ['caixa:jogos', 'caixa:novos', 'Galeria', 'Relogio', 'Palco', 'Calendario']);
 });

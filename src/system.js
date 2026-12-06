@@ -5,9 +5,9 @@
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
-const { spawn, execFile } = require('child_process');
+const { execFile } = require('child_process');
+const { createPsLoop } = require('./psLoop');
 
-const SCRIPT = path.join(__dirname, 'system.ps1').replace('app.asar', 'app.asar.unpacked');
 const HISTORY = 60; // pontos de cada gráfico (2 s cada: os últimos 2 minutos)
 
 // ---------- contas (sem Windows; testadas) ----------
@@ -47,8 +47,6 @@ const push = (arr, v) => { arr.push(v); if (arr.length > HISTORY) arr.shift(); r
 // ---------- leitura ----------
 
 let timer = null;
-let ps = null;
-let stopped = true;
 let prevCpu = null;
 let extra = {}; // última linha do system.ps1
 let nvidia = null; // [{...}] ou null
@@ -58,32 +56,7 @@ let drivesAt = 0;
 const hist = { cpu: [], gpu: [], ram: [], rx: [], tx: [] };
 const listeners = new Set();
 let last = null;
-
-function startPs() {
-  if (process.platform !== 'win32' || stopped) return;
-  const proc = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', SCRIPT], {
-    windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
-  });
-  ps = proc;
-  let buf = '';
-  proc.stdout.setEncoding('utf8');
-  proc.stdout.on('data', (chunk) => {
-    buf += chunk;
-    let i;
-    while ((i = buf.indexOf('\n')) >= 0) {
-      const line = buf.slice(0, i).trim();
-      buf = buf.slice(i + 1);
-      try { extra = JSON.parse(line) || {}; } catch {}
-    }
-  });
-  const gone = () => {
-    if (ps !== proc) return;
-    ps = null;
-    if (!stopped) setTimeout(() => { if (!stopped && !ps) startPs(); }, 5000);
-  };
-  proc.on('exit', gone);
-  proc.on('error', gone);
-}
+const ps = createPsLoop('system.ps1', { retryMs: 5000, onData: (d) => { extra = d || {}; } });
 
 function findNvidia() {
   if (nvidiaPath !== undefined) return nvidiaPath;
@@ -169,22 +142,20 @@ async function tick() {
 
 // Liga só enquanto alguma tela mostra o painel (não gasta nada à toa).
 function start() {
-  if (!stopped) return;
-  stopped = false;
+  if (timer) return;
   prevCpu = os.cpus().map((c) => c.times);
-  startPs();
+  ps.start();
   tick().catch(() => {});
   timer = setInterval(() => tick().catch(() => {}), 2000);
 }
 
 function stop() {
-  stopped = true;
   clearInterval(timer);
   timer = null;
-  if (ps) { const p = ps; ps = null; p.kill(); }
+  ps.stop();
 }
 
 module.exports = {
-  start, stop, now: () => last, onChange: (fn) => listeners.add(fn), running: () => !stopped,
+  start, stop, now: () => last, onChange: (fn) => listeners.add(fn),
   cpuUsage, parseNvidia,
 };

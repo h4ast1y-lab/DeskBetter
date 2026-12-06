@@ -4,9 +4,15 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'">
   <title>Navegador do Vitral</title>
+  <link rel="stylesheet" href="../shared/base.css">
   <link rel="stylesheet" href="navegador.css">
 </head>
 <body>
+  <header class="titlebar">
+    <div class="brand"><span class="logo"></span>Navegador do Vitral</div>
+  </header>
+
+  <div class="layout">
   <!-- Prévia: como o LibreWolf fica com o tema do Vitral. -->
   <section class="preview" aria-label="Prévia do navegador">
     <div class="window">
@@ -32,20 +38,17 @@
   </section>
 
   <aside class="panel">
-    <header class="head">
-      <span class="logo" aria-hidden="true"></span>
-      <div><b>Navegador do Vitral</b><small>LibreWolf com as cores e a privacidade do Vitral</small></div>
-    </header>
+    <p class="hint">O LibreWolf com as cores e a privacidade do Vitral. Os links da área de trabalho abrem nele.</p>
 
     <!-- LibreWolf: baixar, versão, abrir -->
-    <div class="card" id="lwCard">
+    <div class="surface" id="lwCard">
       <p class="status" id="status">Procurando o LibreWolf…</p>
       <div class="progress" id="progress" hidden><i id="bar"></i></div>
       <p class="error" id="error" hidden></p>
       <div class="actions">
-        <button class="btn" id="open">Abrir o navegador</button>
-        <button class="btn" id="install" hidden>Baixar o LibreWolf</button>
-        <button class="btn ghost" id="update" hidden>Procurar atualização</button>
+        <button class="btn primary" id="open">Abrir o navegador</button>
+        <button class="btn primary" id="install" hidden>Baixar o LibreWolf</button>
+        <button class="btn" id="update" hidden>Procurar atualização</button>
       </div>
       <details class="more">
         <summary>Outras opções</summary>
@@ -56,18 +59,18 @@
     </div>
     <p class="pending" id="pending" hidden>O LibreWolf está aberto: as mudanças (cores, fundo, extensões) aparecem quando você fechar e abrir ele de novo.</p>
 
-    <h3>Fundo da nova aba</h3>
+    <h3 class="section-title">Fundo da nova aba</h3>
     <div class="seg" id="bgSeg">
       <button data-bg="none">Cores do tema</button>
       <button data-bg="tema">Papel de parede</button>
       <button data-bg="foto">Minha foto</button>
     </div>
-    <button class="btn ghost small" id="pickPhoto">Escolher foto…</button>
-    <label class="row">Escurecer <input type="range" id="dim" min="0" max="85"></label>
-    <label class="row">Desfocar <input type="range" id="blur" min="0" max="30"></label>
+    <button class="btn small" id="pickPhoto">Escolher foto…</button>
+    <label class="field">Escurecer <input type="range" id="dim" min="0" max="85"></label>
+    <label class="field">Desfocar <input type="range" id="blur" min="0" max="30"></label>
 
-    <h3>Aparência</h3>
-    <label class="row">Frase da nova aba <input type="text" id="greeting" maxlength="60" spellcheck="false"></label>
+    <h3 class="section-title">Aparência</h3>
+    <label class="field">Frase da nova aba <input type="text" id="greeting" maxlength="60" spellcheck="false"></label>
     <label class="check"><input type="checkbox" id="marksOn"> Mostrar atalhos na nova aba</label>
     <label class="check"><input type="checkbox" id="compact"> Barra compacta</label>
     <div class="seg" id="tabsSeg">
@@ -75,19 +78,20 @@
       <button data-tabs="pilula">Abas pílula</button>
     </div>
 
-    <h3>Privacidade</h3>
+    <h3 class="section-title">Privacidade</h3>
     <p class="hint">O LibreWolf já vem com uBlock Origin, bloqueio de rastreadores e HTTPS sempre.</p>
     <label class="check"><input type="checkbox" id="fingerprint"> <span>Proteção máxima contra impressão digital <small>Sites ficam no tema claro e veem o horário UTC (3 horas à frente).</small></span></label>
     <label class="check"><input type="checkbox" id="clearOnClose"> <span>Apagar cookies e logins ao fechar</span></label>
     <label class="check"><input type="checkbox" id="strictDns"> <span>DNS cifrado sempre <small>Pode falhar em redes de empresa ou de hotel.</small></span></label>
 
-    <h3>Extensões</h3>
+    <h3 class="section-title">Extensões</h3>
     <p class="hint">Vêm do site oficial da Mozilla e entram só no navegador do Vitral. Depois o próprio LibreWolf as atualiza.</p>
     <div id="exts"></div>
 
-    <h3>Outros navegadores</h3>
-    <button class="btn ghost small" id="exportTheme">Exportar tema para Brave/Helium…</button>
+    <h3 class="section-title">Outros navegadores</h3>
+    <button class="btn small" id="exportTheme">Exportar tema para Brave/Helium…</button>
   </aside>
+  </div>
 
   <script src="navegador.js"></script>
 </body>

@@ -1,9 +1,8 @@
 // Agenda do calendário grande: tarefas, lembretes e notas de cada dia, e a cor de destaque do dia.
-// Fica em agenda.json (grava num temporário e renomeia, como as caixas). As repetições (toda semana,
+// Fica em agenda.json (gravado por src/store.js, como os outros dados). As repetições (toda semana,
 // todo mês, todo ano) são calculadas aqui; a interface só pede os dias que vai mostrar.
-const fs = require('fs');
-const path = require('path');
 const crypto = require('crypto');
+const store = require('./store');
 
 const KINDS = ['tarefa', 'lembrete', 'nota'];
 const REPEATS = ['nao', 'semana', 'mes', 'ano'];
@@ -188,10 +187,8 @@ function markNotified(state, id, day) {
 const validItem = (it) => it && typeof it.id === 'string' && KINDS.includes(it.kind) && isDate(it.date)
   && typeof it.text === 'string' && it.text !== '';
 
-// Lê um arquivo da agenda; null quando não existe ou não dá para ler (vazio, cortado, inválido).
-function parse(file) {
-  let data;
-  try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
+// Confere o conteúdo de agenda.json; null quando não é uma agenda (vazio, cortado, inválido).
+function check(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
   const dates = (a) => (Array.isArray(a) ? a.filter(isDate) : []);
   const items = (Array.isArray(data.items) ? data.items : []).filter(validItem).map((it) => ({
@@ -213,32 +210,9 @@ function parse(file) {
 }
 
 // Se agenda.json estragou (ex.: o PC desligou no meio de uma gravação), usa a cópia de segurança
-// (.bak) ou o temporário (.tmp) e guarda o arquivo estragado ao lado, para nunca gravar uma agenda
-// vazia por cima dos compromissos.
-function load(file) {
-  const main = parse(file);
-  if (main) return main;
-  if (!fs.existsSync(file)) return parse(`${file}.bak`) || parse(`${file}.tmp`) || emptyState();
-  try { fs.copyFileSync(file, `${file}.estragado-${Date.now()}`); } catch {}
-  return parse(`${file}.bak`) || parse(`${file}.tmp`) || emptyState();
-}
-
-// Grava no temporário, força o disco (fsync) e só então troca; o arquivo bom anterior vira .bak.
-function save(file, state) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.tmp`;
-  const fd = fs.openSync(tmp, 'w');
-  try {
-    fs.writeFileSync(fd, JSON.stringify(state, null, 2), 'utf8');
-    fs.fsyncSync(fd);
-  } finally {
-    fs.closeSync(fd);
-  }
-  if (parse(file)) {
-    try { fs.copyFileSync(file, `${file}.bak`); } catch {}
-  }
-  fs.renameSync(tmp, file);
-}
+// (src/store.js): nunca grava uma agenda vazia por cima dos compromissos.
+const load = (file) => store.loadJson(file, { check, fallback: emptyState });
+const save = (file, state) => store.saveJson(file, state);
 
 // onChange: chamado depois de cada mudança gravada (o calendário pequeno redesenha os pontinhos).
 function createAgenda({ file, onChange = () => {} }) {

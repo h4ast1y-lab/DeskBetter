@@ -1,6 +1,6 @@
 // Anfitrião invisível: abre uma janela por cartão (window.open, mesmo processo) e desenha
 // o conteúdo de cada uma. O processo principal decide posição, tamanho e tipo de vidro.
-import { rgba, isLight } from './lib/color.mjs';
+import { rgba, textOn, cssFont } from '../shared/color.mjs';
 import * as lateral from './widgets/lateral.mjs';
 import * as relogio from './widgets/relogio.mjs';
 import * as calendario from './widgets/calendario.mjs';
@@ -97,12 +97,12 @@ function paint(name, spec, widget, extra = {}) {
   const doc = entry.win.document;
   const c = theme.colors;
   const vars = {
-    '--font': `'${theme.fonts.text}'`,
-    '--font-clock': `'${theme.fonts.clock}'`,
+    '--font': cssFont(theme.fonts.text, 'Segoe UI Variable Display'),
+    '--font-clock': cssFont(theme.fonts.clock, 'Consolas'),
     '--text': c.text,
     '--text-soft': rgba(c.text, 0.67),
     '--accent': c.accent,
-    '--accent-text': isLight(c.accent) ? '#1e1e2a' : '#ffffff',
+    '--accent-text': textOn(c.accent),
     '--card-text': c.cardText,
     '--card-text-soft': rgba(c.cardText, 0.6),
     '--card-text-line': rgba(c.cardText, 0.47),

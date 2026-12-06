@@ -3,7 +3,7 @@
 // Nada é copiado: o painel cresce, o cartão se expande até ocupar o painel, o conteúdo pequeno do
 // calendário se desfaz, a agenda entra por cima e o resto da tela escurece. Fechar faz o caminho de
 // volta, devolve a janela para o lugar dela e a tela fica como estava.
-import { rgba, isLight } from './lib/color.mjs';
+import { rgba, isLight, textOn } from '../shared/color.mjs';
 import { geometry, looks, overlap } from './widgets/palco.mjs';
 import * as V from './lib/agendaView.mjs';
 
@@ -85,7 +85,7 @@ function setVars(el, theme) {
   const c = theme.colors;
   const vars = {
     '--accent': c.accent,
-    '--accent-text': isLight(c.accent) ? '#1e1e2a' : '#ffffff',
+    '--accent-text': textOn(c.accent),
     '--accent-soft': rgba(c.accent, 0.2),
     '--accent-line': rgba(c.accent, 0.6),
     '--ink': c.cardText,

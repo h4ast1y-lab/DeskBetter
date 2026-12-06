@@ -2,8 +2,8 @@
 // Fica no mesmo retângulo do painel de vidro da tela principal, com blocos no estilo do cartão do
 // calendário: processador, placa de vídeo, memória, armazenamento e rede. Os dados chegam a cada 2 s
 // (ctx.onSystem, src/system.js); a página é montada uma vez e só os números e gráficos mudam.
-import { clockText, dateText } from '../lib/time.mjs';
-import { rgba } from '../lib/color.mjs';
+import { clockText, dateText } from '../../shared/time.mjs';
+import { rgba } from '../../shared/color.mjs';
 
 const NS = 'http://www.w3.org/2000/svg';
 const num = (v, d = 0) => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });

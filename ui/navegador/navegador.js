@@ -7,15 +7,16 @@ let state = null;
 function setTheme({ colors = {}, font = '', name = '' }) {
   const r = document.documentElement.style;
   const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(v || '') ? v : d);
-  r.setProperty('--frame', hex(colors.frame, '#2a2a33'));
-  r.setProperty('--frame-text', hex(colors.frameText, '#f1f0f7'));
-  r.setProperty('--card', hex(colors.card, '#1c1c22'));
-  r.setProperty('--card-text', hex(colors.cardText, '#ffffff'));
+  r.setProperty('--lw-frame', hex(colors.frame, '#2a2a33'));
+  r.setProperty('--lw-frame-text', hex(colors.frameText, '#f1f0f7'));
+  r.setProperty('--lw-card', hex(colors.card, '#1c1c22'));
+  r.setProperty('--lw-card-text', hex(colors.cardText, '#ffffff'));
+  r.setProperty('--lw-field', hex(colors.field, '#141418'));
+  // O destaque do tema vale para a janela toda, como no editor.
   r.setProperty('--accent', hex(colors.accent, '#8b7cf6'));
   r.setProperty('--accent-text', hex(colors.accentText, '#ffffff'));
-  r.setProperty('--field', hex(colors.field, '#141418'));
   const f = String(font).replace(/[^\p{L}\p{N} _-]/gu, '').trim();
-  if (f) r.setProperty('--font', `"${f}", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif`);
+  if (f) r.setProperty('--lw-font', `"${f}", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif`);
   $('caption').textContent = `Prévia com as cores do tema "${name || 'Vitral'}".`;
 }
 

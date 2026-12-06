@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { listItems, watchItems, RECYCLE_ID } = require('../src/desktop/items');
+const { scanItems, watchItems, RECYCLE_ID } = require('../src/desktop/items');
+const listItems = (dirs) => scanItems(dirs).items;
 
 function makeDesktops() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vitral-itens-'));

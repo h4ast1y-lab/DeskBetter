@@ -10,10 +10,12 @@ As **caixas** de vidro, no alto da tela, organizam os ícones da área de trabal
 
 ## Abrir
 
-O Vitral abre sozinho quando você entra na conta, só na bandeja (perto do relógio), sem a janela do editor. Para abrir (ou reabrir se você tiver fechado pelo **Sair**), dê dois cliques em **`Vitral.exe`** (ou rode `npm start` na pasta do projeto):
+O Vitral abre sozinho quando você entra na conta, só na bandeja (perto do relógio), sem a janela do editor. Para abrir (ou reabrir se você tiver fechado pelo **Sair**), use o atalho **Vitral** do Menu Iniciar ou da Área de Trabalho (ou rode `npm start` na pasta do projeto):
 
-- Se o Vitral já estiver rodando na bandeja, `Vitral.exe` traz a janela do editor para frente.
-- Se o Vitral estiver fechado, `Vitral.exe` inicia o app novamente.
+- Se o Vitral já estiver rodando na bandeja, o atalho traz a janela do editor para frente.
+- Se o Vitral estiver fechado, o atalho inicia o app novamente.
+
+Os atalhos abrem o `electron.exe` da pasta do app direto, e o próprio Vitral os cria e conserta a cada abertura (o da Área de Trabalho só na primeira vez; se você apagar, ele não volta). O `Vitral.exe` antigo não é mais necessário: por ser um programa caseiro sem assinatura digital, o Microsoft Defender o confunde com vírus e o apaga (falso positivo).
 
 ## Instalar em outro PC (`VitralSetup.exe`)
 
@@ -27,11 +29,20 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\installer\build.ps1
 
 Clique com o botão direito no ícone da bandeja para:
 
-- **Abrir o Vitral**: o editor de temas (abas Geral, Papel de parede, Cores, Widgets, Atalhos, Caixas, Arrumar e Perfil);
+- **Abrir o Vitral**: o editor de temas (abas Geral, Papel de parede, Cores, Widgets, Atalhos, Caixas, Arrumar, Telas e Perfil);
+- **Abrir o navegador** e **Personalizar o navegador…**: o LibreWolf com as cores do tema (veja abaixo);
 - **Aplicar tema**;
 - **Mostrar ícones do Windows**: desliga as caixas e mostra os ícones normais (a organização continua guardada);
 - **Iniciar com o Windows**: liga ou desliga o atalho de início;
+- **Abrir links no navegador do Vitral** e **Exportar tema para Brave/Helium…**;
 - **Sair**.
+
+## Navegador (LibreWolf)
+
+- Os links da área de trabalho abrem no LibreWolf, com um perfil só do Vitral: as cores do tema ativo na janela e na nova aba, e a privacidade ligada.
+- **Personalizar o navegador…** abre a janela com a prévia: fundo da nova aba (cores do tema, papel de parede ou uma foto sua), frase, atalhos, barra compacta, abas e privacidade.
+- Sem LibreWolf no computador, o Vitral baixa a versão portátil (conferida por SHA-256) e procura atualização a cada 3 dias. Um LibreWolf já instalado no Windows também serve.
+- O LibreWolf lê as cores ao abrir: com ele aberto, as mudanças aparecem quando ele for reaberto.
 
 ## Papel de parede
 
@@ -107,8 +118,9 @@ Com "Efeitos de transparência" desligado nas Configurações do Windows (ou no 
 
 | O quê | Onde |
 |---|---|
-| Temas | `themes/*.json` (um arquivo por tema) |
+| Temas | `%APPDATA%\vitral\themes\*.json` (um arquivo por tema) |
 | Configurações do app | `%APPDATA%\vitral\settings.json` |
+| Navegador | `%APPDATA%\vitral\navegador.json` (opções) e `%APPDATA%\vitral\librewolf\` (perfil e LibreWolf portátil) |
 | Caixas e posição de cada ícone | `%APPDATA%\vitral\boxes.json` |
 | Tarefas, lembretes e notas | `%APPDATA%\vitral\agenda.json` |
 | Foto do perfil | `%APPDATA%\vitral\perfil\` (o nome fica em `settings.json`) |
@@ -117,22 +129,39 @@ Com "Efeitos de transparência" desligado nas Configurações do Windows (ou no 
 | Ícones dos itens das caixas | `%APPDATA%\vitral\icon-cache\items\` (um PNG por item; pode apagar, eles são refeitos) |
 | Aviso de "ícones escondidos" | `%APPDATA%\vitral\icones-escondidos.flag` (o vigia usa para devolver os ícones) |
 | Atalho de início | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\Vitral.lnk` |
+| Atalhos para abrir | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Vitral.lnk` e `Vitral.lnk` na Área de Trabalho |
 | Seu layout antigo do Rainmeter | `%APPDATA%\Rainmeter\Layouts\Antes do Vitral` |
 | Dados do iTop (intactos) | `%LOCALAPPDATA%\iTop Easy Desktop\` |
 
+A pasta `themes` do app só traz os temas de partida: na primeira vez eles são copiados para `%APPDATA%\vitral\themes` (com os que as versões antigas gravavam ali), e reinstalar ou atualizar o app não mexe mais nos seus temas.
+
+Os arquivos `.json` de dados são gravados de forma segura: primeiro num temporário, depois trocados de uma vez. O arquivo bom anterior fica como `.bak`; se um arquivo estragar (o PC desligou no meio da gravação), o Vitral volta pela cópia e guarda o estragado ao lado (`.estragado-<data>`).
+
 ## Arquivos do app
 
-- `main.js`: bandeja, editor, menus das caixas e início com o Windows
-- `ui/desktopLayout.js`: a geometria da área de trabalho (lugar e tamanho de cada cartão e caixa, encaixe), a mesma no app e na prévia do editor; `src/desktop/layout.js` só a reexporta
-- `src/desktop/`: cartões de vidro (`surface`, `glass`), caixas (`boxes`, `boxStore`, `boxService`, `items`, `itemIcons`, `iconPixels`), importação do iTop (`itopImport`) e proteção dos ícones (`iconsGuard`)
-- `src/watchdog.js`: o vigia que devolve os ícones se o Vitral cair
-- `src/startup.js`: o atalho de início com o Windows
-- `src/agenda.js`: tarefas, lembretes e notas (repetições, avisos); `src/profile.js`: nome e foto do perfil
-- `ui/desktop/agenda.mjs` e `agenda.css`: a agenda grande e a animação de abrir e fechar
+Processo principal (Node/Electron):
+
+- `main.js`: monta as partes e diz em que ordem elas começam (cada passo roda mesmo se um anterior falhar)
+- `src/app/`: o que liga o app ao Windows e às páginas: `protocols` (`vitral://app/` para as páginas e `vfile://` para imagens e vídeos do computador), `ipc` (tudo o que as páginas podem pedir, e quem pode pedir; o outro lado é o `preload.js`), `editor` (a janela), `tray` (a bandeja), `boxActions` (abrir, Lixeira e menus das caixas), `reminders` (avisos da agenda) e `identity` (ícone e nome do Vitral na barra de tarefas, iguais nas janelas e nos atalhos)
+- `src/store.js`: a gravação segura de todos os arquivos de dados; `src/settings.js`: `settings.json`; `src/imageCache.js`: os ícones e prévias guardados em `icon-cache`
+- `src/themes.js`: temas (formato, valores padrão, migração dos antigos e a pasta de temas); `src/apply.js`: aplica um tema; `src/color.js`: contas de cor (contraste, paleta da janela)
+- `src/profile.js`: nome e foto do perfil; `src/agenda.js`: tarefas, lembretes e notas (repetições, avisos)
+- `src/desktop/`: a área de trabalho: cartões de vidro (`surface`, `glass`), geometria (`layout`, que reexporta `ui/desktopLayout.js`), caixas (`boxes`, `boxStore`, `boxService`, `items`, `itemIcons`, `iconPixels`), barra de sites (`siteIcons`), galeria (`gallery`), importação do iTop (`itopImport`) e proteção dos ícones (`iconsGuard`)
+- `src/browser/`: o navegador do Vitral (LibreWolf: achar, baixar, perfil gerado, tema para Brave/Helium)
+- `src/wallpaperEngine.js` e `src/wallpaperPreview.js`: papéis de parede e as prévias deles; `src/rainmeter.js`: layouts do Rainmeter
+- `src/psLoop.js`: os scripts do PowerShell que ficam rodando (`media.ps1`: o que está tocando; `system.ps1`: desempenho; `procs.ps1`: processos), usados por `media.js`, `system.js` e `procs.js`
+- `src/watchdog.js`: o vigia que devolve os ícones se o Vitral cair; `src/startup.js`: o atalho de início com o Windows e os atalhos "Vitral" do Iniciar e da Área de Trabalho
 - `src/native/win32.js`: chamadas ao Windows (koffi); `src/native/shellImage.js`: ícones e miniaturas como o Explorador mostra
-- `src/apply.js`, `src/themes.js`, `src/wallpaperEngine.js`, `src/rainmeter.js`: temas e integrações; `src/wallpaperPreview.js`: prévias dos vídeos e imagens do computador
-- `src/media.ps1` e `src/media.js`: leem o que está tocando pelos controles de mídia do Windows
-- `ui/`: o editor; `ui/desktop/`: a janela anfitriã e os widgets
+
+Páginas (todas abertas por `vitral://app/`):
+
+- `ui/shared/`: o que as páginas têm em comum: `base.css` (cores, cantos, letra, botões e campos das janelas do Vitral), `color.mjs` e `time.mjs` (cores do tema, relógio, calendário e saudação)
+- `ui/index.html`, `ui/app.js`, `ui/style.css`: o editor de temas; `ui/desktopLayout.js` e `ui/boxesView.js`: as contas da área de trabalho, as mesmas no app e na prévia do editor
+- `ui/desktop/`: a janela anfitriã, os widgets e a agenda grande (`agenda.mjs`, `agenda.css`)
+- `ui/navegador/`: a janela "Navegador do Vitral"
+
+Outros:
+
 - `tools/`: scripts de conferência (janelas, ordem, captura da área de trabalho)
 - `installer/`: código-fonte do `Vitral.exe` (`VitralLauncher.cs`), do `VitralSetup.exe` (`VitralSetup.cs`) e script de compilação (`build.ps1`)
 

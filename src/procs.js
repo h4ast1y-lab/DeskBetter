@@ -1,9 +1,6 @@
 // Processos para o detalhe do painel do sistema: o procs.ps1 roda só enquanto algum detalhe está
 // aberto. Os processos com o mesmo nome (as várias janelas do Chrome, por exemplo) viram uma linha.
-const path = require('path');
-const { spawn } = require('child_process');
-
-const SCRIPT = path.join(__dirname, 'procs.ps1').replace('app.asar', 'app.asar.unpacked');
+const { createPsLoop } = require('./psLoop');
 
 // Processos que o Windows precisa para continuar de pé: nunca são finalizados pelo painel.
 const PROTECTED = new Set([
@@ -38,51 +35,20 @@ function aggregate(rows) {
   return [...by.values()].map((g) => ({ ...g, cpu: Math.min(100, Math.round(g.cpu * 10) / 10), protected: isProtected(g.name) }));
 }
 
-let child = null;
-let wanted = false;
 let last = [];
 const listeners = new Set();
-
-function run() {
-  if (process.platform !== 'win32' || !wanted || child) return;
-  const proc = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', SCRIPT], {
-    windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
-  });
-  child = proc;
-  let buf = '';
-  proc.stdout.setEncoding('utf8');
-  proc.stdout.on('data', (chunk) => {
-    buf += chunk;
-    let i;
-    while ((i = buf.indexOf('\n')) >= 0) {
-      const line = buf.slice(0, i).trim();
-      buf = buf.slice(i + 1);
-      try {
-        last = aggregate(JSON.parse(line));
-        listeners.forEach((fn) => fn(last));
-      } catch {}
-    }
-  });
-  const gone = () => {
-    if (child !== proc) return;
-    child = null;
-    if (wanted) setTimeout(run, 3000);
-  };
-  proc.on('exit', gone);
-  proc.on('error', gone);
-}
+const loop = createPsLoop('procs.ps1', {
+  onData: (rows) => {
+    last = aggregate(rows);
+    listeners.forEach((fn) => fn(last));
+  },
+});
 
 // on: algum detalhe abriu (true) ou todos fecharam (false).
 function watch(on) {
-  wanted = !!on;
-  if (wanted) {
-    run();
-    if (last.length) setTimeout(() => listeners.forEach((fn) => fn(last)), 0);
-  } else if (child) {
-    const p = child;
-    child = null;
-    p.kill();
-  }
+  if (!on) return loop.stop();
+  loop.start();
+  if (last.length) setTimeout(() => listeners.forEach((fn) => fn(last)), 0);
 }
 
 // Finaliza os processos de uma linha (pelo nome que está na lista agora, nunca um pid qualquer).
@@ -101,4 +67,4 @@ function kill(name) {
   return { ok: true, done, denied };
 }
 
-module.exports = { watch, kill, onChange: (fn) => listeners.add(fn), aggregate, isProtected };
+module.exports = { watch, kill, onChange: (fn) => listeners.add(fn), aggregate };

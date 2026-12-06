@@ -40,3 +40,24 @@ test('foto nova substitui a antiga; readSource lê imagens', () => {
   profile.removePhotos(dir);
   assert.equal(fs.existsSync(b), false);
 });
+
+test('perfil guardado: nome e foto vão juntos para settings.json e para quem ouve', () => {
+  const { createSettings } = require('../src/settings');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vitral-perfil-'));
+  const settings = createSettings(path.join(root, 'settings.json'));
+  const dir = path.join(root, 'perfil');
+  const seen = [];
+  const p = profile.createProfile({ settings, dir, legacyName: () => 'Do tema', toUrl: (f) => `vfile:${path.basename(f)}`, onChange: (v) => seen.push(v) });
+  assert.deepEqual(p.view(), { name: 'Do tema', photo: null }, 'antes do perfil, vale o nome do tema');
+  assert.deepEqual(p.setName('  Freire '), { name: 'Freire', photo: null });
+  const withPhoto = p.savePhoto(`data:image/png;base64,${PNG.toString('base64')}`);
+  assert.match(withPhoto.photo, /^vfile:foto-\d+\.png$/);
+  assert.deepEqual(p.savePhoto('data:image/png;base64,AAAA'), { error: 'Não deu para guardar essa foto.' });
+  assert.deepEqual(p.removePhoto(), { name: 'Freire', photo: null });
+  assert.equal(seen.length, 3);
+  assert.deepEqual(settings.get().profile, { name: 'Freire', photo: null });
+  // Foto fora da pasta do perfil (settings.json mexido à mão) não é mostrada.
+  settings.set({ profile: { name: 'Freire', photo: path.join(root, 'foto-1.png') } });
+  fs.writeFileSync(path.join(root, 'foto-1.png'), PNG);
+  assert.equal(p.view().photo, null);
+});

@@ -3,7 +3,7 @@
 // calendário é desenhado aqui; o acrílico e o clique ficam na janela "Calendario", logo abaixo).
 // Quando a agenda abre (agenda.mjs), esta mesma janela vem para a frente e são estes mesmos
 // elementos que crescem; ao fechar, eles voltam e a janela volta para o lugar dela.
-import { rgba } from '../lib/color.mjs';
+import { rgba } from '../../shared/color.mjs';
 import { renderMini } from './calendario.mjs';
 
 const DWM_RADIUS = 8; // cantos que o Windows põe nas janelas com acrílico ('round'), em pixels de tela

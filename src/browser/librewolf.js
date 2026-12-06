@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
+const { readJson, saveJson } = require('../store');
 
 const RELEASES_API = 'https://librewolf.dev/api/v1/repos/librewolf/bsys6/releases/latest';
 const RELEASES_PAGE = 'https://librewolf.dev/librewolf/bsys6/releases';
@@ -204,13 +205,8 @@ async function renameRetry(from, to, tries = 8) {
 }
 
 const stateFile = (root) => path.join(root, 'atual.json');
-function readState(root) {
-  try { const s = JSON.parse(fs.readFileSync(stateFile(root), 'utf8')); return s && typeof s === 'object' ? s : {}; } catch { return {}; }
-}
-function writeState(root, s) {
-  fs.mkdirSync(root, { recursive: true });
-  fs.writeFileSync(stateFile(root), JSON.stringify(s, null, 2));
-}
+const readState = (root) => readJson(stateFile(root), (s) => (typeof s === 'object' && !Array.isArray(s) ? s : null)) || {};
+const writeState = (root, s) => saveJson(stateFile(root), s, { backup: false });
 
 // Apaga as versões portáteis antigas (só chamar com o navegador fechado).
 function cleanOld(root, keepDirs) {

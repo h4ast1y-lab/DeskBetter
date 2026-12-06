@@ -3,7 +3,7 @@
 // O cartão em si fica no palco (palco.mjs), junto com o painel de vidro, para crescer ali mesmo
 // quando a agenda abre. A janela "Calendario" fica logo abaixo dele: dá o acrílico (o desfoque do
 // Windows) e recebe o mouse, já que o palco deixa os cliques passarem.
-import { monthGrid, monthName } from '../lib/time.mjs';
+import { monthGrid, monthName } from '../../shared/time.mjs';
 import { isoOf, monthSpan, MARK_COLORS } from '../lib/agendaView.mjs';
 
 const SEMANA = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];

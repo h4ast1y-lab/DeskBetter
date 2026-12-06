@@ -2,11 +2,12 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' vfile: https: data:; media-src 'self' vfile:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' vfile: data:; media-src 'self' vfile:; style-src 'self' 'unsafe-inline'; script-src 'self'">
   <title>Vitral</title>
+  <link rel="stylesheet" href="shared/base.css">
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="abrindo">
   <header class="titlebar">
     <div class="brand"><span class="logo"></span>Vitral</div>
     <div class="chips" id="chips"></div>
@@ -36,7 +37,7 @@
           <div class="pv pv-panel" data-w="Painel" data-ar="Painel"></div>
           <div class="pv pv-side" data-w="Lateral" data-ar="Lateral" id="pvSide"></div>
           <div class="pv pv-clock" data-w="Relogio" data-ar="Relogio"><b id="pvTime">00:00</b><span id="pvDate"></span></div>
-          <div class="pv pv-cal" data-w="Calendario" data-ar="Calendario"><b id="pvMonth"></b><i></i><pre id="pvDays"></pre></div>
+          <div class="pv pv-cal" data-w="Calendario" data-ar="Calendario"><b id="pvMonth"></b><i></i><div class="pv-days" id="pvDays"></div></div>
           <div class="pv pv-hi" data-w="Saudacao" data-ar="Saudacao"><span class="pill"><em id="pvName"></em><u id="pvInitial"></u></span><b id="pvHi"></b></div>
           <div class="pv pv-gal" data-w="Galeria" data-ar="Galeria"><i></i><i></i><i></i><i></i></div>
           <div class="pv pv-player" data-w="Player" data-ar="Player"><i class="disc"></i><b id="pvTrack">Nada tocando</b><span id="pvArtist"></span></div>
@@ -112,10 +113,10 @@
         <div class="tab" data-tab="telas">
           <p class="hint">Com mais de um monitor, a tela principal fica como está e cada tela extra ganha o painel do sistema, no mesmo lugar e tamanho do painel de vidro. Vale ao aplicar o tema.</p>
           <div class="list" id="screenList"></div>
-          <h4 class="sub-title">Blocos do painel do sistema</h4>
+          <h4 class="section-title">Blocos do painel do sistema</h4>
           <div class="toggles" id="screenBlocks"></div>
-          <h4 class="sub-title">GIF ou vídeo</h4>
-          <div class="screen-media">
+          <h4 class="section-title">GIF ou vídeo</h4>
+          <div class="screen-media surface">
             <div class="screen-media-pv" id="smPreview"></div>
             <div class="screen-media-info">
               <b id="smName">Nenhum escolhido</b>
@@ -137,7 +138,7 @@
 
         <div class="tab" data-tab="caixas">
           <p class="hint">As caixas valem para todos os temas e mudam na hora. Apagar uma caixa nunca apaga arquivos.</p>
-          <div class="box-icons">
+          <div class="box-icons surface">
             <div class="box-icons-ctl">
               <label class="range">
                 <span class="range-head">Tamanho dos ícones neste tema <output id="fIconSizeOut" for="fIconSize"></output></span>
@@ -153,19 +154,19 @@
         </div>
 
         <div class="tab" data-tab="arrumar">
-          <div class="ar-target" id="arTarget" role="tablist" aria-label="Qual tela arrumar">
+          <div class="seg ar-target" id="arTarget" role="group" aria-label="Qual tela arrumar">
             <button data-t="principal" class="on">Tela principal</button>
             <button data-t="telas">Outras telas</button>
           </div>
           <div class="arrange ar-sis" id="arSis">
-            <section class="ar-card">
+            <section class="ar-card surface">
               <div class="ar-head">
                 <b id="arsName">Nada selecionado</b>
                 <button class="btn ghost small" id="arsReset" title="Lugar e tamanho padrão deste bloco">Voltar ao padrão</button>
               </div>
               <p class="hint" id="arsWhat">Clique num bloco do painel do sistema, na prévia.</p>
             </section>
-            <section class="ar-card">
+            <section class="ar-card surface">
               <div class="ar-head"><b>Painel do sistema</b></div>
               <p class="hint">Os blocos ligados e o GIF ou vídeo ficam na aba Telas. O painel em si segue o lugar e o tamanho do painel de vidro da tela principal.</p>
               <div class="row">
@@ -174,7 +175,7 @@
             </section>
           </div>
           <div class="arrange ar-main" id="arMain">
-            <section class="ar-card" id="arSelected">
+            <section class="ar-card surface" id="arSelected">
               <div class="ar-head">
                 <b id="arName">Nada selecionado</b>
                 <button class="btn ghost small" id="arReset" title="Tamanho e lugar padrão deste elemento">Voltar ao padrão</button>
@@ -185,7 +186,7 @@
               </label>
               <p class="hint" id="arWhat">Clique num widget ou numa caixa, na prévia.</p>
             </section>
-            <section class="ar-card">
+            <section class="ar-card surface">
               <div class="ar-head"><b>Tudo</b></div>
               <label class="range">
                 <span class="range-head">Tamanho de todos os elementos <output id="arAllOut" for="arAll"></output></span>
@@ -243,6 +244,6 @@
 
   <script src="desktopLayout.js"></script>
   <script src="boxesView.js"></script>
-  <script src="app.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>

@@ -1,5 +1,6 @@
 // Perfil do usuário (nome e foto da saudação), o mesmo em todos os temas. O nome fica no
 // settings.json; a foto, já recortada em quadrado pelo editor, na pasta "perfil" dos dados do app.
+// createProfile junta as duas coisas; o resto são as regras (testadas sem Electron).
 const fs = require('fs');
 const path = require('path');
 
@@ -16,7 +17,8 @@ const cleanName = (s) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, MA
 function normalize(p, legacyName) {
   return {
     name: cleanName(p?.name) || cleanName(legacyName) || DEFAULT_NAME,
-    photo: typeof p?.photo === 'string' && PHOTO_FILE.test(path.basename(p.photo)) ? p.photo : null,
+    // path.win32 separa por \ e por /: o caminho é do Windows mesmo quando os testes rodam em outro sistema.
+    photo: typeof p?.photo === 'string' && PHOTO_FILE.test(path.win32.basename(p.photo)) ? p.photo : null,
   };
 }
 
@@ -56,4 +58,36 @@ function writePhoto(dir, buf, now = Date.now()) {
   return file;
 }
 
-module.exports = { DEFAULT_NAME, MAX_NAME, cleanName, normalize, readSource, decodePhoto, removePhotos, writePhoto };
+// settings: src/settings.js; dir: pasta "perfil"; legacyName(): o nome do tema ativo (perfis de
+// antes desta versão); toUrl: endereço da foto para as páginas; onChange(view): perfil novo gravado.
+function createProfile({ settings, dir, legacyName = () => null, toUrl, onChange = () => {} }) {
+  function read() {
+    const s = settings.get();
+    const p = normalize(s.profile, s.profile ? null : legacyName());
+    const photoOk = p.photo && path.dirname(p.photo) === dir && fs.existsSync(p.photo);
+    return { name: p.name, photo: photoOk ? p.photo : null };
+  }
+  // O perfil com a foto como endereço que as páginas conseguem abrir.
+  const view = (p = read()) => ({ name: p.name, photo: p.photo ? toUrl(p.photo) : null });
+  function save(p) {
+    settings.set({ profile: { name: p.name, photo: p.photo } });
+    const v = view(p);
+    onChange(v);
+    return v;
+  }
+  return {
+    view,
+    setName: (name) => save({ ...read(), name: cleanName(name) || DEFAULT_NAME }),
+    savePhoto(dataUrl) {
+      const buf = decodePhoto(dataUrl);
+      if (!buf) return { error: 'Não deu para guardar essa foto.' };
+      return save({ ...read(), photo: writePhoto(dir, buf) });
+    },
+    removePhoto() {
+      removePhotos(dir);
+      return save({ ...read(), photo: null });
+    },
+  };
+}
+
+module.exports = { DEFAULT_NAME, MAX_NAME, cleanName, normalize, readSource, decodePhoto, removePhotos, writePhoto, createProfile };

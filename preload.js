@@ -1,12 +1,16 @@
+// Ponte entre as páginas do Vitral e o processo principal (o outro lado é src/app/ipc.js).
+// O anfitrião da área de trabalho (vitral://app/desktop/...) e o editor de temas recebem cada um
+// só o que usam.
 const { contextBridge, ipcRenderer } = require('electron');
 
+const siteIcon = (url) => ipcRenderer.invoke('site:icon', url);
 const media = {
   now: () => ipcRenderer.invoke('media:now'),
   command: (c) => ipcRenderer.invoke('media:command', c),
   onChange: (fn) => ipcRenderer.on('media', (_e, np) => fn(np)),
 };
 
-if (location.protocol === 'vitral:') {
+if (location.protocol === 'vitral:' && location.pathname.startsWith('/desktop/')) {
   // Anfitrião dos cartões da área de trabalho.
   contextBridge.exposeInMainWorld('vitral', {
     desktop: {
@@ -14,7 +18,7 @@ if (location.protocol === 'vitral:') {
       onTheme: (fn) => ipcRenderer.on('desktop:theme', (_e, payload) => fn(payload)),
       setCard: (name, spec) => ipcRenderer.invoke('desktop:setCard', name, spec),
       openUrl: (url) => ipcRenderer.invoke('desktop:openUrl', url),
-      siteIcon: (url) => ipcRenderer.invoke('desktop:siteIcon', url),
+      siteIcon,
       gallery: () => ipcRenderer.invoke('desktop:gallery'),
       openGallery: () => ipcRenderer.invoke('desktop:openGallery'),
       getBoxes: () => ipcRenderer.invoke('boxes:get'),
@@ -52,6 +56,7 @@ if (location.protocol === 'vitral:') {
       apply: (id) => ipcRenderer.invoke('themes:apply', id),
     },
     wallpapers: () => ipcRenderer.invoke('wallpapers:list'),
+    siteIcon,
     media,
     pickFolder: () => ipcRenderer.invoke('pick:folder'),
     profile: {

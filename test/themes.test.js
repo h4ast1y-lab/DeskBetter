@@ -55,3 +55,34 @@ test('tema antigo ganha tamanhos e posições padrão; valores inválidos são l
   assert.equal(normalize({ boxes: { iconSize: 'enorme' } }).boxes.iconSize, 64);
   assert.equal(normalize({ boxes: { iconSize: 4 } }).boxes.iconSize, 32);
 });
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { createThemeStore } = require('../src/themes');
+
+test('temas ficam nos dados do app: a pasta do app só dá os temas de partida, uma vez', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vitral-temas-'));
+  const seedDir = path.join(root, 'app-themes');
+  fs.mkdirSync(seedDir);
+  fs.writeFileSync(path.join(seedDir, 'meu.json'), '﻿' + JSON.stringify({ name: 'Meu', userName: 'Ana' }));
+  fs.writeFileSync(path.join(seedDir, 'quebrado.json'), '{');
+  fs.writeFileSync(path.join(seedDir, 'leia.txt'), 'x');
+  const dir = path.join(root, 'dados', 'themes');
+  const s = createThemeStore({ dir, seedDir });
+  assert.deepEqual(s.list().map((t) => [t.id, t.name, t.userName]), [['meu', 'Meu', 'Ana']]);
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['meu.json', 'quebrado.json']);
+
+  const novo = s.save({ name: 'Rei Ayanami' });
+  assert.equal(novo.id, 'rei-ayanami');
+  assert.equal(s.save({ name: 'Rei Ayanami' }).id, 'rei-ayanami-2');
+  assert.equal(s.get('rei-ayanami').name, 'Rei Ayanami');
+  assert.equal(s.get('../settings'), null);
+  assert.throws(() => s.save({ id: '../x', name: 'x' }), /inválido/);
+
+  // O app foi reinstalado (temas de partida de volta): os temas do usuário ficam como estão.
+  s.remove('meu');
+  fs.writeFileSync(path.join(seedDir, 'outro.json'), JSON.stringify({ name: 'Outro' }));
+  assert.deepEqual(createThemeStore({ dir, seedDir }).list().map((t) => t.id).sort(), ['rei-ayanami', 'rei-ayanami-2']);
+  assert.ok(!fs.readdirSync(dir).some((f) => f.endsWith('.tmp')));
+});

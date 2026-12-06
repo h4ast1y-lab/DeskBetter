@@ -5,11 +5,13 @@ const surface = require('./surface');
 const { computeLayout, desktopCards, boxSpecs, boxCell, screenCards } = require('./layout');
 const system = require('../system');
 const procs = require('../procs');
-const { glassMode, isLight } = require('./glass');
+const { glassMode } = require('./glass');
+const { isLight } = require('../color');
 const { createBoxService } = require('./boxService');
 const w32 = require('../native/win32');
+const { pageUrl, vfileUrl } = require('../app/protocols');
 
-const HOST_URL = 'vitral://app/desktop/host.html';
+const HOST_URL = pageUrl('desktop/host.html');
 
 let host = null;
 let ready = null;
@@ -71,8 +73,8 @@ async function applyDesktopTheme(t) {
   // Outras telas: o painel do sistema no mesmo retângulo do painel de vidro (layout.js, screenCards).
   const extra = screenCards(screen.getAllDisplays(), screen.getPrimaryDisplay().id, t.screens, arrange);
   for (const spec of Object.values(extra)) {
-    // GIF ou vídeo do bloco de mídia: aberto pelo protocolo vfile (main.js).
-    if (spec.screen.media) spec.screen.mediaUrl = `vfile://local/${encodeURIComponent(spec.screen.media)}`;
+    // GIF ou vídeo do bloco de mídia: aberto pelo protocolo vfile (src/app/protocols.js).
+    if (spec.screen.media) spec.screen.mediaUrl = vfileUrl(spec.screen.media);
   }
   Object.assign(next, extra);
   if (Object.keys(extra).length) system.start(); else system.stop();

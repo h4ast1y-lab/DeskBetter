@@ -1,3 +1,9 @@
+// Editor de temas. As contas de lugar e tamanho (desktopLayout.js), as cores e o calendário são os
+// mesmos da área de trabalho: a prévia mostra o que vai aparecer na tela.
+import { rgba, textOn, cssFont } from './shared/color.mjs';
+import { abrir } from './abertura.mjs';
+import { monthGrid, monthName, clockText, dateText, greeting } from './shared/time.mjs';
+
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const api = window.vitral;
@@ -12,15 +18,12 @@ const L = window.desktopLayout; // as mesmas contas de lugar e tamanho da área 
 // encodeURIComponent deixa ' ( ) passarem, e eles quebram um url('...') do CSS (pasta "O'Brien").
 const fileUrl = (p) => (p ? `vfile://local/${encodeURIComponent(p).replace(/['()]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}` : '');
 const bgImage = (url) => (url ? `background-image:url('${url}');` : '');
-const favicon = (site) => {
-  try {
-    const host = new URL(/^[a-z]+:\/\//i.test(site) ? site : 'https://' + site).hostname;
-    return host ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64` : '';
-  } catch { return ''; }
-};
-const rgba = (hex, a) => {
-  const n = parseInt((hex || '#ffffff').slice(1), 16);
-  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+// Ícone de um site: o mesmo arquivo guardado que a barra lateral da área de trabalho usa.
+const icons = new Map();
+const siteIcon = (url) => {
+  const key = String(url || '').trim();
+  if (!icons.has(key)) icons.set(key, api.siteIcon(key).catch(() => null));
+  return icons.get(key);
 };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -336,7 +339,7 @@ async function renderScreens() {
   if (state.cur !== t) return;
   const extra = list.filter((d) => !d.primary);
   $('#screenList').innerHTML = list.map((d, i) => `
-    <div class="item screen">
+    <div class="item screen surface">
       <span class="screen-n">${i + 1}</span>
       <span><b>${esc(d.label)}</b><small>${d.width} × ${d.height}${d.primary ? ' · principal' : ''}</small></span>
       ${d.primary ? '<span class="screen-fixed">Widgets do tema</span>' : `<select data-id="${esc(d.id)}">${SCREEN_MODES.map(([v, l]) =>
@@ -423,20 +426,25 @@ function renderLinks() {
   const box = $('#linkList');
   box.innerHTML = state.cur.links.map((l, i) => `
     <div class="item link">
-      <img ${favicon(l.url) ? `src="${esc(favicon(l.url))}"` : ''} alt="">
+      <img alt="">
       <input type="text" data-i="${i}" data-f="name" value="${esc(l.name)}" placeholder="Nome">
       <input type="text" data-i="${i}" data-f="url" value="${esc(l.url)}" placeholder="https://…">
       ${moveBtns(i)}
     </div>`).join('');
   wireList(box, () => state.cur.links, renderLinks);
-  // Endereço novo: só o ícone daquela linha muda. Redesenhar a lista inteira (como antes) tirava o
-  // foco do campo seguinte ao passar com Tab.
-  $$('input[data-f="url"]', box).forEach((inp) => inp.addEventListener('change', () => {
+  // Endereço novo: só o ícone daquela linha muda. Redesenhar a lista inteira tirava o foco do campo
+  // seguinte ao passar com Tab.
+  const showIcon = async (img, url) => {
+    img.removeAttribute('src'); // sem ícone, fica só o quadradinho
+    img.dataset.url = url;
+    const src = await siteIcon(url);
+    if (src && img.dataset.url === url) img.src = src;
+  };
+  $$('input[data-f="url"]', box).forEach((inp) => {
     const img = inp.closest('.item').querySelector('img');
-    const src = favicon(inp.value);
-    if (src) img.src = src;
-    else img.removeAttribute('src');
-  }));
+    showIcon(img, inp.value);
+    inp.addEventListener('change', () => { showIcon(img, inp.value); renderPreview(); });
+  });
 }
 
 // ---------------- caixas ----------------
@@ -938,10 +946,7 @@ const CROP_FRAME = 168; // tamanho do círculo de recorte (style.css, .avatar-fr
 const CROP_OUT = 320;
 const crop = { on: false, img: null, zoom: 1, ox: 0, oy: 0, drag: null };
 const initialOf = (name) => (name || 'V').trim().charAt(0).toUpperCase() || 'V';
-const greetingNow = () => {
-  const h = new Date().getHours();
-  return h >= 5 && h < 12 ? 'Bom dia' : h >= 12 && h < 18 ? 'Boa tarde' : 'Boa noite';
-};
+const greetingNow = () => greeting(new Date().getHours());
 
 // Bolinha com a foto (ou a inicial, se não houver foto ou ela não abrir).
 function fillAvatar(el, p) {
@@ -1106,45 +1111,65 @@ async function saveCrop() {
 }
 
 // ---------------- prévia ----------------
+// As mesmas cores e letras dos cartões (ui/desktop/host.js).
 function renderPreview() {
   const t = state.cur;
   const pv = $('#preview');
   const c = t.colors;
-  pv.style.setProperty('--pv-glass', rgba(c.glass, c.glassAlpha / 255));
-  pv.style.setProperty('--pv-glass-border', rgba(c.glass, Math.min(255, c.glassAlpha + 70) / 255));
-  pv.style.setProperty('--pv-text', c.text);
-  pv.style.setProperty('--pv-card', rgba(c.card, 0.92));
-  pv.style.setProperty('--pv-card-text', c.cardText);
-  pv.style.setProperty('--pv-accent', c.accent);
+  const vars = {
+    '--pv-glass': rgba(c.glass, c.glassAlpha / 255),
+    '--pv-glass-border': rgba(c.glass, Math.min(255, c.glassAlpha + 70) / 255),
+    '--pv-text': c.text,
+    '--pv-card': rgba(c.card, 0.92),
+    '--pv-card-text': c.cardText,
+    '--pv-card-soft': rgba(c.cardText, 0.6),
+    '--pv-card-line': rgba(c.cardText, 0.47),
+    '--pv-accent': c.accent,
+    '--pv-accent-text': textOn(c.accent),
+    '--pv-font': cssFont(t.fonts?.text, 'Segoe UI Variable Display'),
+    '--pv-font-clock': cssFont(t.fonts?.clock, 'Consolas'),
+  };
+  for (const [k, v] of Object.entries(vars)) pv.style.setProperty(k, v);
+  // A janela do editor ganha o destaque do tema escolhido.
   document.documentElement.style.setProperty('--accent', c.accent);
+  document.documentElement.style.setProperty('--accent-text', textOn(c.accent));
   $('#pvBg').style.backgroundImage = t.wallpaper?.preview ? `url('${fileUrl(t.wallpaper.preview)}')` : '';
 
-  $('#pvSide').innerHTML = '<i class="search"></i>' + t.links.map((l) => `<i style="${bgImage(favicon(l.url))}"></i>`).join('');
+  renderSideIcons(t.links);
   renderLayoutPreview();
   $('#pvName').textContent = state.profile.name;
   fillAvatar($('#pvInitial'), state.profile);
   renderClock();
 }
 
+// Barra lateral da prévia: a lupa e um círculo por site, com o ícone quando ele chega.
+function renderSideIcons(links) {
+  const dots = links.map((l) => {
+    const i = document.createElement('i');
+    siteIcon(l.url).then((src) => { if (src) i.style.backgroundImage = `url('${src}')`; });
+    return i;
+  });
+  $('#pvSide').replaceChildren(Object.assign(document.createElement('i'), { className: 'search' }), ...dots);
+}
+
+const SEMANA = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+let shownDay = '';
+
 function renderClock() {
   if (!state.cur) return;
   const now = new Date();
-  const h = now.getHours();
-  const hh = state.cur.clock24 === false ? String(h % 12 || 12).padStart(2, '0') : String(h).padStart(2, '0');
-  $('#pvTime').textContent = `${hh}:${String(now.getMinutes()).padStart(2, '0')}`;
-  const wd = now.toLocaleDateString('pt-BR', { weekday: 'long' });
-  $('#pvDate').textContent = `${wd}  ${now.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`;
-  $('#pvMonth').textContent = now.toLocaleDateString('pt-BR', { month: 'long' });
+  $('#pvTime').textContent = clockText(now, state.cur.clock24 !== false);
+  $('#pvDate').textContent = dateText(now);
   $('#pvHi').textContent = `${greetingNow()}, ${state.profile.name}!`;
-
-  const first = new Date(now.getFullYear(), now.getMonth(), 1).getDay();
-  const total = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const cells = [...Array(first).fill('  '), ...Array.from({ length: total }, (_, i) => String(i + 1).padStart(2, ' '))];
-  while (cells.length % 7) cells.push('  ');
-  const rows = [' D  S  T  Q  Q  S  S'];
-  for (let i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7).join(' '));
-  const today = String(now.getDate()).padStart(2, ' ');
-  $('#pvDays').innerHTML = rows.map((r, i) => (i === 0 ? `<span style="opacity:.6">${r}</span>` : esc(r).replace(new RegExp(`(^| )${today.trim()}(?= |$)`), `$1<u>${today.trim()}</u>`))).join('\n');
+  if (shownDay === now.toDateString()) return;
+  shownDay = now.toDateString();
+  $('#pvMonth').textContent = monthName(now);
+  const today = String(now.getDate());
+  const cells = [
+    ...SEMANA.map((d) => [d, 'sem']),
+    ...monthGrid(now.getFullYear(), now.getMonth()).flat().map((d) => [d, d === today ? 'hoje' : '']),
+  ];
+  $('#pvDays').replaceChildren(...cells.map(([text, cls]) => Object.assign(document.createElement('span'), { textContent: text, className: cls })));
 }
 
 function renderMedia(np) {
@@ -1154,4 +1179,5 @@ function renderMedia(np) {
 }
 
 started = init();
+abrir({ pronto: started }); // o enxame espera o editor carregar para montar as peças certas
 started.catch((e) => showLog([{ ok: false, text: e.message }]));

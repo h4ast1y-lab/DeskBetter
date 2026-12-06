@@ -1,6 +1,6 @@
 // Perfil do LibreWolf gerado pelo Vitral: user.js (privacidade e aparência), userChrome.css (cores da
 // janela) e userContent.css (nova aba no estilo do Vitral). Só funções puras: quem grava é o index.js.
-const { rgb, mix } = require('./chromeTheme');
+const { hex, rgba, mix, readable, themePalette } = require('../color');
 
 const LOOK = { bg: 'none', dim: 35, blur: 0, greeting: 'Navegar com calma', marks: true, compact: false, tabs: 'vitral' };
 const PRIVACY = { fingerprint: true, clearOnClose: true, strictDns: false };
@@ -56,31 +56,8 @@ function cleanMarks(list) {
 }
 
 // ---------- cores ----------
-const hex = (c) => `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
-const rgba = (c, a) => `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${Number(a.toFixed(2))})`;
-const lum = (c) => {
-  const [r, g, b] = c.map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-};
-const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
-const readable = (bg, ...opts) => opts.reduce((best, c) => (contrast(bg, c) > contrast(bg, best) ? c : best));
-
-// Paleta do navegador a partir das cores do tema do Vitral.
-function palette(theme) {
-  const c = theme?.colors || {};
-  const card = rgb(c.card, [28, 28, 34]);
-  const cardText = readable(card, rgb(c.cardText, [255, 255, 255]), [255, 255, 255], [20, 20, 26]);
-  const accent = rgb(c.accent, [139, 124, 246]);
-  const glass = rgb(c.glass, [40, 40, 50]);
-  const alpha = Math.max(0, Math.min(255, Number(c.glassAlpha) || 70)) / 255;
-  // O vidro do Vitral fica sobre o papel de parede; na janela ele vira uma cor sobre o fundo dos cartões.
-  const frame = mix(card, glass, Math.min(1, alpha));
-  const frameText = readable(frame, rgb(c.text, [240, 240, 245]), cardText, [255, 255, 255], [20, 20, 26]);
-  const dark = lum(card) < 0.2;
-  const field = mix(card, dark ? [0, 0, 0] : [255, 255, 255], dark ? 0.28 : 0.6);
-  const accentText = readable(accent, [255, 255, 255], [20, 20, 26]);
-  return { card, cardText, accent, accentText, frame, frameText, field, dark, glass, alpha };
-}
+// Paleta do navegador a partir das cores do tema do Vitral (src/color.js).
+const palette = themePalette;
 
 // Texto seguro dentro de content: "..." no CSS.
 const cssString = (s) => `"${String(s).replace(/[\\"]/g, '\\$&').replace(/[\x00-\x1f\x7f]/g, ' ').replace(/</g, '\\3c ')}"`;
@@ -345,4 +322,4 @@ ${NEWTAB} {
 `;
 }
 
-module.exports = { EXTENSIONS, amoUrl, cleanExtensions, ONCE, userJs, userPrefs, userChrome, userContent, palette, cleanLook, cleanPrivacy, cleanMarks, isWebUrl, cssString, LOOK, PRIVACY };
+module.exports = { EXTENSIONS, amoUrl, cleanExtensions, ONCE, userJs, userChrome, userContent, palette, cleanLook, cleanPrivacy, cleanMarks, isWebUrl, LOOK, PRIVACY };
