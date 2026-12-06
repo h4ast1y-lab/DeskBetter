@@ -1,26 +1,19 @@
-// Guarda as caixas num arquivo .json. Grava num temporário e renomeia, para um desligamento
-// no meio da gravação não deixar o arquivo pela metade.
-const fs = require('fs');
-const path = require('path');
+// Guarda as caixas em boxes.json, com a mesma gravação segura dos outros dados (src/store.js): um
+// arquivo estragado volta pela cópia de segurança em vez de desfazer a organização das caixas.
+const store = require('../store');
 const { emptyState, NOVOS_ID } = require('./boxes');
 
 const validBox = (b) => b && typeof b.id === 'string' && typeof b.name === 'string'
   && Array.isArray(b.items) && b.items.every((i) => typeof i === 'string');
 
-function load(file) {
-  let data;
-  try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return emptyState(); }
-  if (!data || !Array.isArray(data.boxes) || !data.boxes.every(validBox)) return emptyState();
+function check(data) {
+  if (!data || !Array.isArray(data.boxes) || !data.boxes.every(validBox)) return null;
   const boxes = data.boxes.map((b) => ({ id: b.id, name: b.name, collapsed: !!b.collapsed, items: [...b.items] }));
   if (!boxes.some((b) => b.id === NOVOS_ID)) boxes.unshift(emptyState().boxes[0]);
   return { boxes };
 }
 
-function save(file, state) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(state, null, 2), 'utf8');
-  fs.renameSync(tmp, file);
-}
+const load = (file) => store.loadJson(file, { check, fallback: emptyState });
+const save = (file, state) => store.saveJson(file, state);
 
 module.exports = { load, save };

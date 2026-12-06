@@ -1,8 +1,13 @@
 // Integração com o Wallpaper Engine: acha a instalação, lista os papéis
 // de parede e aplica um deles pela linha de comando oficial (-control).
+// A lista é lida sem travar o processo principal: o editor pede de novo a cada vez que volta à frente.
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
+const { readJson } = require('./store');
+
+const fsp = fs.promises;
+const exists = (p) => fsp.access(p).then(() => true, () => false);
 
 const STEAM_DEFAULT = 'C:\\Program Files (x86)\\Steam';
 
@@ -25,35 +30,24 @@ function findInstall() {
   return null;
 }
 
-function readProject(folder, source) {
-  try {
-    const projectFile = path.join(folder, 'project.json');
-    const p = JSON.parse(fs.readFileSync(projectFile, 'utf8').replace(/^\uFEFF/, ''));
-    const preview = p.preview ? path.join(folder, p.preview) : null;
-    return {
-      id: path.basename(folder),
-      title: p.title || path.basename(folder),
-      type: p.type || '?',
-      projectFile,
-      preview: preview && fs.existsSync(preview) ? preview : null,
-      source,
-    };
-  } catch {
-    return null;
-  }
+async function readProject(folder, source) {
+  const projectFile = path.join(folder, 'project.json');
+  let p;
+  try { p = JSON.parse((await fsp.readFile(projectFile, 'utf8')).replace(/^\uFEFF/, '')); } catch { return null; }
+  if (!p || typeof p !== 'object') return null;
+  const preview = typeof p.preview === 'string' && p.preview ? path.join(folder, p.preview) : null;
+  return {
+    id: path.basename(folder),
+    title: String(p.title || path.basename(folder)),
+    type: String(p.type || '?'),
+    projectFile,
+    preview: preview && (await exists(preview)) ? preview : null,
+    source,
+  };
 }
 
 const VIDEO_EXT = /\.(mp4|webm|mkv|avi|mov|wmv|m4v)$/i;
 const IMAGE_EXT = /\.(jpe?g|png|bmp|gif|webp)$/i;
-
-// O config.json do Wallpaper Engine (às vezes com BOM), ou null.
-function readConfig(file) {
-  try {
-    return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
-  } catch {
-    return null;
-  }
-}
 
 // Arquivos do computador que o Wallpaper Engine conhece fora das pastas dele: o que foi aberto
 // pelo "Abrir do arquivo" (vídeos, imagens, projetos de outra pasta) fica em general.localfiles de
@@ -71,10 +65,10 @@ function localFiles(config) {
 
 // Um desses arquivos como papel de parede, ou null se ele sumiu. Vídeo e imagem vão direto para o
 // Wallpaper Engine (o -file aceita o arquivo); a miniatura deles é feita à parte (wallpaperPreview).
-function localItem(file) {
+async function localItem(file) {
   const full = path.normalize(file.trim());
   let st;
-  try { st = fs.statSync(full); } catch { return null; }
+  try { st = await fsp.stat(full); } catch { return null; }
   if (st.isDirectory()) return readProject(full, 'local');
   if (VIDEO_EXT.test(full) || IMAGE_EXT.test(full)) {
     const video = VIDEO_EXT.test(full);
@@ -88,34 +82,28 @@ function localItem(file) {
     };
   }
   // project.json, scene.pkg, index.html...: o projeto é a pasta em volta.
-  const dir = path.dirname(full);
-  return fs.existsSync(path.join(dir, 'project.json')) ? readProject(dir, 'local') : null;
+  return readProject(path.dirname(full), 'local');
 }
 
-function listWallpapers(we = findInstall()) {
+async function listWallpapers(we = findInstall()) {
   if (!we) return { installed: false, items: [] };
   const sources = [
     [path.join(we.dir, 'projects', 'myprojects'), 'meus'],
     [we.workshop, 'workshop'],
     [path.join(we.dir, 'projects', 'defaultprojects'), 'padrão'],
   ];
-  const projects = [];
-  for (const [dir, source] of sources) {
+  const projects = (await Promise.all(sources.map(async ([dir, source]) => {
     let entries = [];
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
-    for (const e of entries) {
-      if (!e.isDirectory()) continue;
-      const proj = readProject(path.join(dir, e.name), source);
-      if (proj) projects.push(proj);
-    }
-  }
+    try { entries = await fsp.readdir(dir, { withFileTypes: true }); } catch { return []; }
+    return Promise.all(entries.filter((e) => e.isDirectory()).map((e) => readProject(path.join(dir, e.name), source)));
+  }))).flat().filter(Boolean);
   // Os do computador vêm primeiro; um que já apareceu (ou que está numa pasta do Wallpaper Engine)
   // não se repete.
   const key = (w) => path.normalize(w.projectFile).toLowerCase();
   const seen = new Set(projects.map(key));
   const local = [];
-  for (const file of localFiles(readConfig(path.join(we.dir, 'config.json')))) {
-    const item = localItem(file);
+  const files = localFiles(readJson(path.join(we.dir, 'config.json')));
+  for (const item of await Promise.all(files.map(localItem))) {
     if (!item || seen.has(key(item))) continue;
     seen.add(key(item));
     local.push(item);

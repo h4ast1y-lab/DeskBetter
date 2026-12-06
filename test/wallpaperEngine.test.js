@@ -46,9 +46,9 @@ function fakeInstall() {
   return { root, dir, files, we: { dir, workshop: path.join(root, 'workshop') } };
 }
 
-test('vídeos e imagens postos no Wallpaper Engine entram na lista, primeiro', () => {
+test('vídeos e imagens postos no Wallpaper Engine entram na lista, primeiro', async () => {
   const f = fakeInstall();
-  const { installed, items } = listWallpapers(f.we);
+  const { installed, items } = await listWallpapers(f.we);
   assert.equal(installed, true);
   assert.deepEqual(items.map((w) => [w.title, w.source, w.type]), [
     ['1314468', 'local', 'image'],
@@ -64,19 +64,19 @@ test('vídeos e imagens postos no Wallpaper Engine entram na lista, primeiro', (
   assert.equal(items[2].projectFile, path.join(f.root, 'outros', 'cena', 'project.json'));
 });
 
-test('arquivo apagado do computador não aparece, e nada se repete', () => {
-  const { items } = listWallpapers(fakeInstall().we);
+test('arquivo apagado do computador não aparece, e nada se repete', async () => {
+  const { items } = await listWallpapers(fakeInstall().we);
   assert.equal(items.some((w) => /apagado/.test(w.projectFile)), false);
   const keys = items.map((w) => w.projectFile.toLowerCase());
   assert.equal(new Set(keys).size, keys.length);
 });
 
-test('sem config.json (ou com ele quebrado) a lista continua com os projetos', () => {
+test('sem config.json (ou com ele quebrado) a lista continua com os projetos', async () => {
   const f = fakeInstall();
   fs.writeFileSync(path.join(f.dir, 'config.json'), '{ quebrado');
-  assert.deepEqual(listWallpapers(f.we).items.map((w) => w.title), ['Frieren']);
+  assert.deepEqual((await listWallpapers(f.we)).items.map((w) => w.title), ['Frieren']);
   fs.rmSync(path.join(f.dir, 'config.json'));
-  assert.deepEqual(listWallpapers(f.we).items.map((w) => w.title), ['Frieren']);
+  assert.deepEqual((await listWallpapers(f.we)).items.map((w) => w.title), ['Frieren']);
 });
 
 test('localFiles junta os arquivos de todos os usuários e ignora o que não é caminho', () => {
@@ -89,9 +89,11 @@ test('localFiles junta os arquivos de todos os usuários e ignora o que não é 
   assert.deepEqual(localFiles(null), []);
 });
 
-test('localItem: arquivo que o Wallpaper Engine não abre fica de fora', () => {
+test('localItem: arquivo que o Wallpaper Engine não abre fica de fora', async () => {
   const f = fakeInstall();
   fs.writeFileSync(path.join(f.files, 'notas.txt'), '');
-  assert.equal(localItem(path.join(f.files, 'notas.txt')), null);
-  assert.equal(localItem(path.join(f.files, 'REI.MP4'))?.type, 'video');
+  assert.equal(await localItem(path.join(f.files, 'notas.txt')), null);
+  // Extensão em maiúsculas também vale.
+  fs.writeFileSync(path.join(f.files, 'CLIPE.MP4'), '');
+  assert.equal((await localItem(path.join(f.files, 'CLIPE.MP4')))?.type, 'video');
 });

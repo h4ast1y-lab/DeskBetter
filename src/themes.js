@@ -1,9 +1,12 @@
-// Guarda os temas como arquivos .json, um por tema, na pasta "themes" do app.
+// Temas: um arquivo .json por tema na pasta "themes" dos dados do app (%APPDATA%\vitral\themes).
+// A pasta "themes" do app só tem os temas de partida: na primeira vez eles são copiados para os
+// dados (junto com os que as versões antigas gravavam ali) e, daí em diante, reinstalar ou
+// atualizar o app não mexe nos temas do usuário.
 const fs = require('fs');
 const path = require('path');
+const store = require('./store');
 const { normalizeSizes, normalizePositions, normalizeScreens, iconPixels, ICON } = require('./desktop/layout');
 
-const DIR = path.join(__dirname, '..', 'themes');
 const HOME = process.env.USERPROFILE || '';
 
 const slug = (s) =>
@@ -13,7 +16,6 @@ const slug = (s) =>
 // O id é o nome do arquivo sem ".json". Vem da interface: só um nome, nunca um caminho.
 const isThemeId = (id) =>
   typeof id === 'string' && id !== '' && id.trim() === id && !/^\.+$/.test(id) && !/[\\/:*?"<>|\x00-\x1f]/.test(id);
-const fileOf = (id) => path.join(DIR, `${id}.json`);
 
 function defaults() {
   return {
@@ -72,38 +74,57 @@ function normalize(t) {
   };
 }
 
-function list() {
-  fs.mkdirSync(DIR, { recursive: true });
-  return fs.readdirSync(DIR)
-    .filter((f) => f.endsWith('.json'))
-    .map((f) => {
-      try {
-        return normalize({ ...JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8')), id: f.replace(/\.json$/, '') });
-      } catch {
-        return null;
-      }
-    })
-    .filter(Boolean)
-    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-}
+const jsonFiles = (dir) => {
+  try { return fs.readdirSync(dir).filter((f) => f.toLowerCase().endsWith('.json')); } catch { return []; }
+};
 
-function save(theme) {
-  fs.mkdirSync(DIR, { recursive: true });
-  let id = theme.id;
-  if (id && !isThemeId(id)) throw new Error(`Tema inválido: ${id}`);
-  if (!id) {
-    id = slug(theme.name);
-    let n = 2;
-    while (fs.existsSync(fileOf(id))) id = `${slug(theme.name)}-${n++}`;
+// dir: pasta dos temas nos dados do app; seedDir: pasta "themes" do app (temas de partida).
+function createThemeStore({ dir, seedDir }) {
+  const fileOf = (id) => path.join(dir, `${id}.json`);
+
+  // Primeira vez: copia os temas do app para uma pasta ao lado e só então a põe no lugar, para uma
+  // cópia interrompida não deixar a pasta pela metade.
+  function ensureDir() {
+    if (fs.existsSync(dir)) return;
+    const tmp = `${dir}.copiando`;
+    fs.rmSync(tmp, { recursive: true, force: true });
+    fs.mkdirSync(tmp, { recursive: true });
+    for (const f of jsonFiles(seedDir)) fs.copyFileSync(path.join(seedDir, f), path.join(tmp, f));
+    fs.renameSync(tmp, dir);
   }
-  const { id: _omit, ...data } = normalize(theme);
-  fs.writeFileSync(fileOf(id), JSON.stringify(data, null, 2), 'utf8');
-  return { ...data, id };
+
+  function read(file) {
+    const data = store.readJson(path.join(dir, file), (d) => (d && typeof d === 'object' && !Array.isArray(d) ? d : null));
+    return data && normalize({ ...data, id: file.replace(/\.json$/i, '') });
+  }
+
+  function list() {
+    ensureDir();
+    return jsonFiles(dir).map(read).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  }
+
+  const get = (id) => (isThemeId(id) ? (ensureDir(), read(`${id}.json`)) : null);
+
+  function save(theme) {
+    ensureDir();
+    let id = theme.id;
+    if (id && !isThemeId(id)) throw new Error(`Tema inválido: ${id}`);
+    if (!id) {
+      id = slug(theme.name);
+      let n = 2;
+      while (fs.existsSync(fileOf(id))) id = `${slug(theme.name)}-${n++}`;
+    }
+    const { id: _omit, ...data } = normalize(theme);
+    store.writeFileAtomic(fileOf(id), JSON.stringify(data, null, 2));
+    return { ...data, id };
+  }
+
+  // Apaga pelo id exato (o mesmo que list() devolve), também em arquivos com nome fora do padrão.
+  function remove(id) {
+    if (isThemeId(id)) fs.rmSync(fileOf(id), { force: true });
+  }
+
+  return { dir, list, get, save, remove };
 }
 
-// Apaga pelo id exato (o mesmo que list() devolve), também em arquivos com nome fora do padrão.
-function remove(id) {
-  if (isThemeId(id)) fs.rmSync(fileOf(id), { force: true });
-}
-
-module.exports = { list, save, remove, defaults, normalize, isThemeId };
+module.exports = { createThemeStore, defaults, normalize, isThemeId };

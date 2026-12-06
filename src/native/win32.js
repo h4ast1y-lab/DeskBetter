@@ -7,18 +7,6 @@ const dwmapi = koffi.load('dwmapi.dll');
 const gdi32 = koffi.load('gdi32.dll');
 const advapi32 = koffi.load('advapi32.dll');
 
-const ACCENT_POLICY = koffi.struct('ACCENT_POLICY', {
-  AccentState: 'int',
-  AccentFlags: 'int',
-  GradientColor: 'uint32',
-  AnimationId: 'int',
-});
-const WINCOMPATTRDATA = koffi.struct('WINCOMPATTRDATA', {
-  Attrib: 'int',
-  pvData: koffi.pointer(ACCENT_POLICY),
-  cbData: 'size_t',
-});
-
 const FindWindowW = user32.func('intptr_t __stdcall FindWindowW(const char16_t *cls, const char16_t *name)');
 const FindWindowExW = user32.func('intptr_t __stdcall FindWindowExW(intptr_t parent, intptr_t after, const char16_t *cls, const char16_t *name)');
 const SetWindowLongPtrW = user32.func('intptr_t __stdcall SetWindowLongPtrW(intptr_t hwnd, int index, intptr_t value)');
@@ -27,7 +15,6 @@ const GetWindow = user32.func('intptr_t __stdcall GetWindow(intptr_t hwnd, uint3
 const GetForegroundWindow = user32.func('intptr_t __stdcall GetForegroundWindow()');
 const SetForegroundWindow = user32.func('bool __stdcall SetForegroundWindow(intptr_t hwnd)');
 const SetWindowPos = user32.func('bool __stdcall SetWindowPos(intptr_t hwnd, intptr_t after, int x, int y, int cx, int cy, uint32_t flags)');
-const SetWindowCompositionAttribute = user32.func('bool __stdcall SetWindowCompositionAttribute(intptr_t hwnd, WINCOMPATTRDATA *data)');
 const SetWindowRgn = user32.func('int __stdcall SetWindowRgn(intptr_t hwnd, intptr_t rgn, bool redraw)');
 const IsWindowVisible = user32.func('bool __stdcall IsWindowVisible(intptr_t hwnd)');
 const SendMessageW = user32.func('intptr_t __stdcall SendMessageW(intptr_t hwnd, uint32_t msg, uintptr_t wparam, intptr_t lparam)');
@@ -46,7 +33,6 @@ const SWP_NOSIZE = 0x1;
 const SWP_NOMOVE = 0x2;
 const SWP_NOACTIVATE = 0x10;
 const SWP_NOOWNERZORDER = 0x200;
-const WCA_ACCENT_POLICY = 19;
 const DWMWA_WINDOW_CORNER_PREFERENCE = 33;
 const CORNERS = { none: 1, round: 2, small: 3 };
 const WM_COMMAND = 0x111;
@@ -93,12 +79,6 @@ function setNoActivate(hwnd, on) {
 const foreground = () => orNull(GetForegroundWindow());
 const activate = (hwnd) => SetForegroundWindow(hwnd);
 const isShown = (hwnd) => !!hwnd && IsWindow(hwnd) && IsWindowVisible(hwnd);
-
-// state: 0 = nenhum, 3 = desfoque, 4 = acrílico. abgr: cor da película (alfa no byte alto).
-function setAccent(hwnd, state, abgr = 0) {
-  const accent = { AccentState: state, AccentFlags: state === 4 ? 2 : 0, GradientColor: abgr >>> 0, AnimationId: 0 };
-  SetWindowCompositionAttribute(hwnd, { Attrib: WCA_ACCENT_POLICY, pvData: accent, cbData: koffi.sizeof(ACCENT_POLICY) });
-}
 
 // Recorta a janela num retângulo de cantos arredondados (pixels físicos).
 function setRoundRegion(hwnd, w, h, r) {
@@ -147,9 +127,8 @@ function isTransparencyEnabled() {
   return rc !== 0 ? true : data[0] !== 0;
 }
 
-const isWindow = (hwnd) => IsWindow(hwnd);
 
 module.exports = {
-  hwndOf, findProgman, setOwner, sendToBottom, placeAbove, setNoActivate, foreground, activate, isShown, setAccent, setRoundRegion, setDwmCorner,
-  findDefView, areDesktopIconsVisible, setDesktopIconsVisible, isTransparencyEnabled, isWindow,
+  hwndOf, findProgman, setOwner, sendToBottom, placeAbove, setNoActivate, foreground, activate, isShown, setRoundRegion, setDwmCorner,
+  findDefView, areDesktopIconsVisible, setDesktopIconsVisible, isTransparencyEnabled,
 };

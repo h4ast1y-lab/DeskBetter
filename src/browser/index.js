@@ -8,11 +8,14 @@ const { BrowserWindow, ipcMain, dialog, shell, app, nativeImage, net } = require
 const LW = require('./librewolf');
 const PF = require('./profile');
 const { chromeTheme, folderName } = require('./chromeTheme');
+const { hex, themePalette } = require('../color');
+const store = require('../store');
+const { pageUrl } = require('../app/protocols');
 
 const UPDATE_EVERY = 3 * 24 * 3600 * 1000; // procura versão nova do LibreWolf a cada 3 dias
 const BG_FILE = 'vitral-fundo.jpg';
 
-function createBrowser({ uiDir, preload, icon, getTheme }) {
+function createBrowser({ preload, icon, getTheme }) {
   let win = null; // janela "Personalizar o navegador"
   let busy = null; // { phase, pct } enquanto baixa/instala
   let lastError = null;
@@ -33,8 +36,7 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
   let cfg = null;
   const config = () => {
     if (cfg) return cfg;
-    let raw = {};
-    try { raw = JSON.parse(fs.readFileSync(cfgFile(), 'utf8')); } catch { /* primeira vez */ }
+    const raw = store.loadJson(cfgFile(), { check: (d) => (d && typeof d === 'object' ? d : null), fallback: () => ({}) });
     cfg = {
       look: PF.cleanLook(raw.look),
       privacy: PF.cleanPrivacy(raw.privacy),
@@ -49,7 +51,7 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
     return cfg;
   };
   const saveConfig = () => {
-    try { fs.writeFileSync(cfgFile(), JSON.stringify(config(), null, 2)); } catch (err) { console.error('[navegador] salvar:', err.message); }
+    try { store.saveJson(cfgFile(), config()); } catch (err) { console.error('[navegador] salvar:', err.message); }
   };
 
   // ---------- qual LibreWolf usar ----------
@@ -75,36 +77,50 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
   const running = () => LW.profileInUse(profileDir());
 
   // ---------- perfil ----------
-  // Fundo da nova aba: a foto do usuário ou o papel de parede do tema, reduzido (no máximo 2560 px).
-  function writeBackground(chromeDir) {
+  // Imagem do fundo (a foto do usuário ou o papel de parede do tema) já reduzida a maxWidth. PNG e
+  // JPEG abrem direto; GIF (a prévia da maioria dos papéis do Wallpaper Engine), WebP e BMP, pela
+  // miniatura do Windows.
+  async function loadImage(src, maxWidth) {
+    if (!src || !fs.existsSync(src)) return null;
+    let img = nativeImage.createFromPath(src);
+    if (img.isEmpty()) img = await nativeImage.createThumbnailFromPath(src, { width: maxWidth, height: Math.round(maxWidth * 0.625) }).catch(() => null);
+    if (!img || img.isEmpty()) return null;
+    return img.getSize().width > maxWidth ? img.resize({ width: maxWidth, quality: 'good' }) : img;
+  }
+  const backgroundSource = () => {
     const { bg } = config().look;
-    const src = bg === 'foto' ? photoFile() : bg === 'tema' ? getTheme()?.wallpaper?.preview : null;
+    return bg === 'foto' ? photoFile() : bg === 'tema' ? getTheme()?.wallpaper?.preview : null;
+  };
+
+  // Fundo da nova aba, no máximo 2560 px.
+  async function writeBackground(chromeDir) {
     const dest = path.join(chromeDir, BG_FILE);
-    if (!src || !fs.existsSync(src)) { fs.rmSync(dest, { force: true }); return null; }
-    try {
-      let img = nativeImage.createFromPath(src);
-      if (img.isEmpty()) return null;
-      if (img.getSize().width > 2560) img = img.resize({ width: 2560, quality: 'good' });
-      fs.writeFileSync(dest, img.toJPEG(86));
-      return `${BG_FILE}?v=${Date.now().toString(36)}`;
-    } catch (err) {
-      console.error('[navegador] fundo:', err.message);
-      return null;
-    }
+    const img = await loadImage(backgroundSource(), 2560).catch((err) => { console.error('[navegador] fundo:', err.message); return null; });
+    if (!img) { fs.rmSync(dest, { force: true }); return null; }
+    store.writeFileAtomic(dest, img.toJPEG(86));
+    return `${BG_FILE}?v=${Date.now().toString(36)}`;
   }
 
+  // Grava o perfil inteiro; uma gravação espera a anterior terminar. Devolve true se levou ajustes
+  // de uma vez só (ONCE) que ainda não tinham ido.
+  let writing = Promise.resolve();
   function writeProfile() {
-    const c = config();
-    const dir = profileDir();
-    const chromeDir = path.join(dir, 'chrome');
-    fs.mkdirSync(chromeDir, { recursive: true });
-    const theme = getTheme();
-    const background = writeBackground(chromeDir);
-    const once = PF.ONCE.filter((k) => !c.applied.includes(k));
-    fs.writeFileSync(path.join(dir, 'user.js'), PF.userJs({ theme, look: c.look, privacy: c.privacy, marks: c.bookmarks, once }));
-    fs.writeFileSync(path.join(chromeDir, 'userChrome.css'), PF.userChrome({ theme, look: c.look }));
-    fs.writeFileSync(path.join(chromeDir, 'userContent.css'), PF.userContent({ theme, look: c.look, background }));
-    return once.length > 0;
+    const run = async () => {
+      const c = config();
+      const dir = profileDir();
+      const chromeDir = path.join(dir, 'chrome');
+      fs.mkdirSync(chromeDir, { recursive: true });
+      const theme = getTheme();
+      const background = await writeBackground(chromeDir);
+      const once = PF.ONCE.filter((k) => !c.applied.includes(k));
+      store.writeFileAtomic(path.join(dir, 'user.js'), PF.userJs({ theme, look: c.look, privacy: c.privacy, marks: c.bookmarks, once }));
+      store.writeFileAtomic(path.join(chromeDir, 'userChrome.css'), PF.userChrome({ theme, look: c.look }));
+      store.writeFileAtomic(path.join(chromeDir, 'userContent.css'), PF.userContent({ theme, look: c.look, background }));
+      return once.length > 0;
+    };
+    const next = writing.then(run, run);
+    writing = next.catch(() => {});
+    return next;
   }
 
   // O navegador antigo (Electron) guardava cookies e uma lista de rastreadores: sai tudo, uma vez.
@@ -148,7 +164,7 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
     try {
       if (!wasRunning) {
         cleanOldBrowser();
-        if (writeProfile()) { config().applied = [...PF.ONCE]; saveConfig(); }
+        if (await writeProfile()) { config().applied = [...PF.ONCE]; saveConfig(); }
         changedWhileOpen = false;
         if (cur.source === 'vitral' && !busy) LW.cleanOld(root(), [path.dirname(exe)]);
       }
@@ -236,20 +252,16 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
   async function pickPhoto() {
     const r = await dialog.showOpenDialog(win, { title: 'Foto de fundo', properties: ['openFile'], filters: [{ name: 'Imagens', extensions: ['jpg', 'jpeg', 'png', 'webp', 'bmp'] }] });
     if (r.canceled || !r.filePaths[0]) return;
-    let img = nativeImage.createFromPath(r.filePaths[0]);
-    if (img.isEmpty()) { dialog.showErrorBox('Navegador Vitral', 'Não deu para abrir essa imagem.'); return; }
-    if (img.getSize().width > 2560) img = img.resize({ width: 2560, quality: 'good' });
-    fs.mkdirSync(lookDir(), { recursive: true });
-    fs.writeFileSync(photoFile(), img.toJPEG(88));
+    const img = await loadImage(r.filePaths[0], 2560);
+    if (!img) { dialog.showErrorBox('Navegador Vitral', 'Não deu para abrir essa imagem.'); return; }
+    store.writeFileAtomic(photoFile(), img.toJPEG(88));
     setLook({ bg: 'foto' }, true);
   }
   // Grava o perfil de novo; com o LibreWolf aberto, vale quando ele for reaberto.
   function refreshProfile() {
-    try {
-      if (!fs.existsSync(profileDir()) && !current()) return;
-      writeProfile();
-      if (running()) changedWhileOpen = true;
-    } catch (err) { console.error('[navegador] perfil:', err.message); }
+    if (!fs.existsSync(profileDir()) && !current()) return;
+    if (running()) changedWhileOpen = true;
+    writeProfile().catch((err) => console.error('[navegador] perfil:', err.message));
   }
   function setLook(part, newPhoto = false) {
     const c = config();
@@ -269,25 +281,18 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
   }
 
   // Prévia na janela: a imagem vai reduzida (no máximo 1280 px) para não pesar.
-  function previewImage() {
-    const { bg } = config().look;
-    const src = bg === 'foto' ? photoFile() : bg === 'tema' ? getTheme()?.wallpaper?.preview : null;
-    if (!src || !fs.existsSync(src)) return null;
-    try {
-      let img = nativeImage.createFromPath(src);
-      if (img.isEmpty()) return null;
-      if (img.getSize().width > 1280) img = img.resize({ width: 1280, quality: 'good' });
-      return `data:image/jpeg;base64,${img.toJPEG(80).toString('base64')}`;
-    } catch { return null; }
+  async function previewImage() {
+    const img = await loadImage(backgroundSource(), 1280).catch(() => null);
+    return img ? `data:image/jpeg;base64,${img.toJPEG(80).toString('base64')}` : null;
   }
-  function sendBackground() {
-    if (win && !win.isDestroyed()) win.webContents.send('navegador:background', previewImage());
+  async function sendBackground() {
+    const data = await previewImage();
+    if (win && !win.isDestroyed()) win.webContents.send('navegador:background', data);
   }
 
   function themePayload() {
     const t = getTheme();
-    const p = PF.palette(t);
-    const hex = (c) => `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+    const p = themePalette(t);
     return {
       name: t?.name || 'Vitral',
       font: t?.fonts?.text || '',
@@ -356,14 +361,18 @@ function createBrowser({ uiDir, preload, icon, getTheme }) {
       return;
     }
     findSystem().then(push);
+    // A mesma moldura do editor: vidro do Windows e barra de título própria.
     win = new BrowserWindow({
       width: 1180, height: 760, minWidth: 900, minHeight: 600, show: false,
-      title: 'Navegador do Vitral', backgroundColor: '#16161d', autoHideMenuBar: true,
+      title: 'Navegador do Vitral',
+      backgroundColor: '#00000000',
+      backgroundMaterial: 'acrylic',
+      titleBarStyle: 'hidden',
+      titleBarOverlay: { color: '#00000000', symbolColor: '#e8e6f0', height: 44 },
       ...(icon && fs.existsSync(icon) ? { icon } : {}),
       webPreferences: { preload, contextIsolation: true, sandbox: true, spellcheck: false },
     });
-    win.removeMenu?.();
-    win.loadFile(path.join(uiDir, 'navegador', 'index.html'));
+    win.loadURL(pageUrl('navegador/index.html'));
     win.once('ready-to-show', () => win.show());
     win.webContents.on('will-navigate', (e) => e.preventDefault());
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));

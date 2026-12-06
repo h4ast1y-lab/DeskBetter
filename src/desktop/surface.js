@@ -83,7 +83,6 @@ const stackOrder = (names) => names
   .sort((a, b) => layerOf(a.name) - layerOf(b.name) || a.i - b.i)
   .map((e) => e.name);
 // A mesma ordem, de cima para baixo.
-const bottomOrder = (names) => stackOrder(names).reverse();
 
 // Cartão novo ou que voltou de minimizado fica por cima de tudo. O de baixo vai para o fundo (logo
 // acima da área de trabalho: o Windows não deixa passar do Progman, que é o dono) e cada um dos
@@ -216,7 +215,6 @@ function closeAll() {
 }
 
 const setMode = (m) => { mode = m; };
-const getMode = () => mode;
 
 // Quando o Explorador reinicia, o Progman muda de identificador e os cartões soltam.
 function createRepinner({ findProgman, repin }) {
@@ -257,6 +255,6 @@ function startRepinLoop(onRestart) {
 const windowOf = (name) => { const w = wins.get(name); return w && !w.isDestroyed() ? w : undefined; };
 
 module.exports = {
-  keepRestored, stackOrder, bottomOrder, remember, windowOf, openOptions, optionsFor, adopt, setCard, forgetCard,
-  closeAll, raise, lower, setMode, getMode, createRepinner, startRepinLoop, repinAll,
+  keepRestored, stackOrder, remember, windowOf, openOptions, optionsFor, adopt, setCard, forgetCard,
+  closeAll, raise, lower, setMode, createRepinner, startRepinLoop, repinAll,
 };

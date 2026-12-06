@@ -4,20 +4,14 @@
 // 32 ou 48 px e às vezes o ícone genérico.
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
 const { app, shell, nativeImage } = require('electron');
+const { createImageCache, hashKey } = require('../imageCache');
 
 const SIZE = 256;
 // Sobe quando a escolha do ícone muda: os PNGs antigos (pequenos, ou com o ícone genérico) deixam
 // de ser usados.
 const VERSION = 3;
-const pending = new Map();
-
-function cacheDir() {
-  const dir = path.join(app.getPath('userData'), 'icon-cache', 'items');
-  fs.mkdirSync(dir, { recursive: true });
-  return dir;
-}
+const cache = createImageCache('items');
 
 // Caminho escrito num atalho: sem aspas, com %VARIAVEIS% trocadas e, se for relativo, a partir da
 // pasta do próprio atalho.
@@ -116,17 +110,8 @@ async function itemIcon(item) {
   if (!item || item.kind === 'recycle') return null;
   const found = [...new Set(sources(item).filter(Boolean))].map(stamp).filter(Boolean);
   if (!found.length) return null;
-  const key = crypto.createHash('sha1').update(JSON.stringify([VERSION, item.path, found])).digest('hex').slice(0, 20);
-  const file = path.join(cacheDir(), `${key}.png`);
-  if (fs.existsSync(file)) return file;
-  if (!pending.has(key)) {
-    pending.set(key, extract(item, found.map(([f]) => f)).then((img) => {
-      if (!img) return null;
-      fs.writeFileSync(file, img.toPNG());
-      return file;
-    }).finally(() => pending.delete(key)));
-  }
-  return pending.get(key);
+  const key = hashKey([VERSION, item.path, found]);
+  return cache.get(`${key}.png`, async () => (await extract(item, found.map(([f]) => f)))?.toPNG());
 }
 
 module.exports = { itemIcon };

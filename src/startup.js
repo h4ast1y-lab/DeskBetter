@@ -34,4 +34,4 @@ function createStartup({ startupDir, execPath, appPath, writeShortcut, legacyIsO
   return { isOn, setOn, refresh };
 }
 
-module.exports = { createStartup, SHORTCUT_NAME };
+module.exports = { createStartup };

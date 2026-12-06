@@ -39,8 +39,6 @@ function scanItems(dirs) {
   return { items: out, unreadable };
 }
 
-const listItems = (dirs) => scanItems(dirs).items;
-
 // Observa as pastas e chama onChange uma vez por rajada de mudanças (400 ms sem novidade).
 function watchItems(dirs, onChange) {
   let timer = null;
@@ -62,4 +60,4 @@ function watchItems(dirs, onChange) {
   };
 }
 
-module.exports = { RECYCLE_ID, scanItems, listItems, watchItems };
+module.exports = { RECYCLE_ID, scanItems, watchItems };
