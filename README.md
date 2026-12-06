@@ -142,7 +142,7 @@ Os arquivos `.json` de dados são gravados de forma segura: primeiro num tempor�
 Processo principal (Node/Electron):
 
 - `main.js`: monta as partes e diz em que ordem elas começam (cada passo roda mesmo se um anterior falhar)
-- `src/app/`: o que liga o app ao Windows e às páginas: `protocols` (`vitral://app/` para as páginas e `vfile://` para imagens e vídeos do computador), `ipc` (tudo o que as páginas podem pedir, e quem pode pedir; o outro lado é o `preload.js`), `editor` (a janela), `tray` (a bandeja), `boxActions` (abrir, Lixeira e menus das caixas) , `reminders` (avisos da agenda) e `identity` (ícone e nome do Vitral na barra de tarefas, iguais nas janelas e nos atalhos)
+- `src/app/`: o que liga o app ao Windows e às páginas: `protocols` (`vitral://app/` para as páginas e `vfile://` para imagens e vídeos do computador), `ipc` (tudo o que as páginas podem pedir, e quem pode pedir; o outro lado é o `preload.js`), `editor` (a janela), `tray` (a bandeja), `boxActions` (abrir, Lixeira e menus das caixas), `reminders` (avisos da agenda) e `identity` (ícone e nome do Vitral na barra de tarefas, iguais nas janelas e nos atalhos)
 - `src/store.js`: a gravação segura de todos os arquivos de dados; `src/settings.js`: `settings.json`; `src/imageCache.js`: os ícones e prévias guardados em `icon-cache`
 - `src/themes.js`: temas (formato, valores padrão, migração dos antigos e a pasta de temas); `src/apply.js`: aplica um tema; `src/color.js`: contas de cor (contraste, paleta da janela)
 - `src/profile.js`: nome e foto do perfil; `src/agenda.js`: tarefas, lembretes e notas (repetições, avisos)
