@@ -310,10 +310,3 @@ label.inline { display: flex; align-items: center; gap: 10px; white-space: nowra
 }
 .pp-pill em { font-style: normal; font-weight: 700; font-size: 16px; color: #1e1e2a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pill-preview b { font-size: 22px; color: #fff; }
-
-/* ---------- abertura (abertura.mjs): o enxame monta a janela e ela aparece por baixo ---------- */
-body > .titlebar, body > .layout { transition: opacity .5s ease; }
-/* Se a abertura falhar, a janela aparece sozinha depois de 4 s. */
-body.abrindo > .titlebar, body.abrindo > .layout { opacity: 0; animation: abertura-falhou 0s 4s forwards; }
-@keyframes abertura-falhou { to { opacity: 1; } }
-canvas.abertura { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 9999; pointer-events: none; }

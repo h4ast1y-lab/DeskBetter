@@ -1,7 +1,6 @@
 // Editor de temas. As contas de lugar e tamanho (desktopLayout.js), as cores e o calendário são os
 // mesmos da área de trabalho: a prévia mostra o que vai aparecer na tela.
 import { rgba, textOn, cssFont } from './shared/color.mjs';
-import { abrir } from './abertura.mjs';
 import { monthGrid, monthName, clockText, dateText, greeting } from './shared/time.mjs';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -1179,5 +1178,4 @@ function renderMedia(np) {
 }
 
 started = init();
-abrir({ pronto: started }); // o enxame espera o editor carregar para montar as peças certas
 started.catch((e) => showLog([{ ok: false, text: e.message }]));

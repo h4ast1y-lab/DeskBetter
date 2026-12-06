@@ -11,6 +11,7 @@ import * as caixa from './widgets/caixa.mjs';
 import * as palco from './widgets/palco.mjs';
 import * as sistema from './widgets/sistema.mjs';
 import * as agenda from './agenda.mjs';
+import { esconder, montar } from './enxame.mjs';
 
 // O painel de vidro e o cartão do calendário são desenhados no palco; a janela "Calendario" é só o
 // acrílico e o clique, por baixo dele.
@@ -36,6 +37,30 @@ const widgetOf = (name) => (name.startsWith('tela:') ? sistema : WIDGETS[name]);
 let queue = Promise.resolve();
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- abertura (enxame.mjs) ----------
+// Só quando o Vitral inicia: cada cartão nasce escondido e, quando param de chegar cartões, o
+// enxame passa desenhando um por um, da esquerda para a direita. Depois disso, nada muda.
+let abertura = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let aberturaTimer = 0;
+function aberturaEsperar(doc) {
+  if (!abertura) return;
+  esconder(doc);
+  clearTimeout(aberturaTimer);
+  aberturaTimer = setTimeout(aberturaComecar, 700);
+}
+function aberturaComecar() {
+  abertura = false;
+  const c = current?.theme?.colors || {};
+  const cores = [c.accent || '#8b7cf6', '#5ec8f2', '#f2a7c8'];
+  const largura = window.screen.availWidth || 1920;
+  for (const { win } of open.values()) {
+    const doc = !win.closed && win.document;
+    if (!doc?.body?.classList.contains('montando')) continue;
+    const meio = win.screenX + win.innerWidth / 2;
+    montar(doc, { atraso: Math.round(Math.max(0, Math.min(1, meio / largura)) * 1100), cores });
+  }
+}
 
 async function closeCard(name) {
   const entry = open.get(name);
@@ -130,6 +155,7 @@ function paint(name, spec, widget, extra = {}) {
   content.style.transform = `scale(${scale})`;
   card.append(content);
   doc.body.replaceChildren(card);
+  aberturaEsperar(doc);
 
   const ctx = {
     api: api.desktop,
