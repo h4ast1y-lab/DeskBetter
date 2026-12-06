@@ -1,6 +1,6 @@
 // Pílula com o nome e a foto (ou a inicial) do perfil, e a saudação conforme a hora.
 // Um clique na pílula abre o editor na aba Perfil.
-import { greeting } from '../lib/time.mjs';
+import { greeting } from '../../shared/time.mjs';
 
 export function render(root, theme, ctx) {
   const doc = root.ownerDocument;

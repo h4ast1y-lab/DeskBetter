@@ -1,5 +1,5 @@
 // Relógio grande e a data por extenso.
-import { clockText, dateText } from '../lib/time.mjs';
+import { clockText, dateText } from '../../shared/time.mjs';
 
 export function render(root, theme, ctx) {
   const doc = root.ownerDocument;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { monthGrid, greeting, clockText, dateText, monthName } from '../ui/desktop/lib/time.mjs';
+import { monthGrid, greeting, clockText, dateText, monthName } from '../ui/shared/time.mjs';
 
 test('relógio 24h e 12h', () => {
   assert.equal(clockText(new Date(2026, 11, 4, 21, 5), true), '21:05');
