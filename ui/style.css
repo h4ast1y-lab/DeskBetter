@@ -178,6 +178,9 @@ label.inline { display: flex; align-items: center; gap: 10px; white-space: nowra
 .row.between .hint { margin: 0; }
 .row input { flex: 1; }
 
+.wp-targets { align-items: center; gap: 10px; margin: 4px 0 12px; flex-wrap: wrap; }
+.wp-targets .seg { flex-wrap: wrap; }
+.wp-targets .seg small { display: block; font-size: 11px; opacity: .75; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
 .wp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .wp {
   border-radius: var(--radius-l); overflow: hidden; cursor: pointer; background: var(--surface); border: 2px solid transparent;

@@ -10,12 +10,21 @@ const api = window.vitral;
 const state = {
   status: null, themes: [], wallpapers: [], cur: null, selId: null, dirty: false, boxes: null,
   profile: { name: 'Você', photo: null },
+  wpTarget: 'todos', // aba Papel de parede: 'todos' ou o número do monitor ("0", "1"...)
+  screenList: [],
 };
 const view = window.boxesView;
 const L = window.desktopLayout; // as mesmas contas de lugar e tamanho da área de trabalho
 
 // encodeURIComponent deixa ' ( ) passarem, e eles quebram um url('...') do CSS (pasta "O'Brien").
 const fileUrl = (p) => (p ? `vfile://local/${encodeURIComponent(p).replace(/['()]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}` : '');
+// O papel de parede que representa o tema: o de todos os monitores ou o do primeiro monitor.
+const wpKeys = (t) => Object.keys(t.wallpapers || {}).sort((a, b) => a - b);
+const themeWp = (t) => t.wallpaper || (t.wallpapers || {})[wpKeys(t)[0]] || null;
+function wpSummary(t) {
+  const n = wpKeys(t).length + (t.wallpaper ? 1 : 0);
+  return n > 1 ? `${n} papéis de parede` : themeWp(t)?.title || 'sem papel de parede';
+}
 const bgImage = (url) => (url ? `background-image:url('${url}');` : '');
 // Ícone de um site: o mesmo arquivo guardado que a barra lateral da área de trabalho usa.
 const icons = new Map();
@@ -46,6 +55,7 @@ async function init() {
   renderChips();
   const wp = await api.wallpapers();
   state.wallpapers = wp.items;
+  state.screenList = await api.screens().catch(() => []);
   state.themes = await api.themes.list();
   if (!state.themes.length) await createStarterThemes();
   setupIconSize();
@@ -92,10 +102,10 @@ function renderChips() {
 function renderList() {
   $('#themeList').innerHTML = state.themes.map((t) => `
     <li data-id="${esc(t.id)}" class="${t.id === state.selId ? 'sel' : ''}">
-      <div class="thumb" style="${bgImage(fileUrl(t.wallpaper?.preview))}--glass:${rgba(t.colors.glass, t.colors.glassAlpha / 255)}"></div>
+      <div class="thumb" style="${bgImage(fileUrl(themeWp(t)?.preview))}--glass:${rgba(t.colors.glass, t.colors.glassAlpha / 255)}"></div>
       <div class="info">
         <div class="name">${esc(t.name)}</div>
-        <div class="meta"><span class="dot" style="background:${esc(t.colors.accent)}"></span><span class="wp-title">${esc(t.wallpaper?.title || 'sem papel de parede')}</span></div>
+        <div class="meta"><span class="dot" style="background:${esc(t.colors.accent)}"></span><span class="wp-title">${esc(wpSummary(t))}</span></div>
         ${t.id === state.status.activeTheme ? '<div class="badge">● em uso</div>' : ''}
       </div>
     </li>`).join('');
@@ -123,7 +133,6 @@ function fillForm() {
   $('#fClock').value = t.clock24 === false ? '12' : '24';
   $('#fSearch').value = t.searchUrl;
   $('#fGallery').value = t.galleryFolder || '';
-  $('#fMonitor').value = t.monitor ?? '';
   $('#cAccent').value = t.colors.accent;
   $('#cGlass').value = t.colors.glass;
   $('#cAlpha').value = t.colors.glassAlpha;
@@ -165,7 +174,6 @@ function bindForm() {
   bind('#fClock', (v) => (state.cur.clock24 = v === '24'), 'change');
   bind('#fSearch', (v) => (state.cur.searchUrl = v));
   bind('#fGallery', (v) => (state.cur.galleryFolder = v));
-  bind('#fMonitor', (v) => (state.cur.monitor = v), 'change');
   bind('#cAccent', (v) => (state.cur.colors.accent = v));
   bind('#cGlass', (v) => (state.cur.colors.glass = v));
   bind('#cAlpha', (v) => {
@@ -216,7 +224,7 @@ function bindForm() {
 // Começa um tema novo no formulário (ainda não salvo).
 async function newTheme() {
   const base = await api.themes.defaults();
-  state.cur = { ...base, name: 'Novo tema', wallpaper: state.cur?.wallpaper || null };
+  state.cur = { ...base, name: 'Novo tema', wallpaper: state.cur?.wallpaper || null, wallpapers: { ...(state.cur?.wallpapers || {}) } };
   state.selId = null;
   state.dirty = true;
   renderList();
@@ -275,14 +283,45 @@ async function reloadWallpapers() {
   if (state.cur) renderWallpapers();
 }
 
+// Para que monitor se está escolhendo: "Todos" (o papel de parede de sempre) ou um monitor, que
+// fica com o seu próprio. Os monitores vêm da tela de agora e dos que o tema já tem.
+async function loadScreenList() {
+  state.screenList = await api.screens().catch(() => []);
+  if (state.cur) renderWallpapers();
+}
+
+function renderWpTargets() {
+  const t = state.cur;
+  t.wallpapers ||= {};
+  const n = Math.max(state.screenList.length, ...wpKeys(t).map((k) => Number(k) + 1), 0);
+  if (state.wpTarget !== 'todos' && Number(state.wpTarget) >= n) state.wpTarget = 'todos';
+  const name = (w) => (w ? esc(w.title) : '');
+  const btn = (key, label, sub) => `<button data-k="${key}" class="${state.wpTarget === key ? 'on' : ''}">${label}<small>${sub}</small></button>`;
+  const monitors = Array.from({ length: n }, (_, i) => {
+    const d = state.screenList[i];
+    const w = t.wallpapers[String(i)];
+    const info = d ? `${d.width}×${d.height}${d.primary ? ', principal' : ''}` : 'desligado agora';
+    return btn(String(i), `Monitor ${i + 1}`, w ? name(w) : t.wallpaper ? 'igual a todos' : info);
+  });
+  $('#wpTargets').innerHTML = btn('todos', 'Todos os monitores', t.wallpaper ? name(t.wallpaper) : 'nenhum') + monitors.join('');
+  $('#wpTargets').title = n > 1 ? 'O de cada monitor fica por cima do de todos. Ao aplicar o tema, todos mudam juntos.' : '';
+  $$('#wpTargets button').forEach((b) => b.addEventListener('click', () => {
+    state.wpTarget = b.dataset.k;
+    renderWallpapers();
+  }));
+}
+
 function renderWallpapers() {
-  const sel = state.cur.wallpaper?.projectFile;
+  renderWpTargets();
+  const t = state.cur;
+  const mon = state.wpTarget !== 'todos';
+  const sel = (mon ? t.wallpapers[state.wpTarget] : t.wallpaper)?.projectFile;
   const local = state.wallpapers.filter((w) => w.source === 'local').length;
   $('#weHint').textContent = !state.status.wallpaperEngine ? 'O Wallpaper Engine não foi encontrado.'
     : `${state.wallpapers.length} papéis de parede encontrados no Wallpaper Engine${local ? `, ${local} do seu computador` : ''}.`;
   $('#wpGrid').innerHTML = `
     <div class="wp ${sel ? '' : 'sel'}" data-file="">
-      <div class="img" style="display:grid;place-items:center;color:var(--muted)">manter o atual</div>
+      <div class="img" style="display:grid;place-items:center;color:var(--muted)">${mon ? 'usar o de todos' : 'manter o atual'}</div>
       <div class="cap"><span>Nenhum</span><span></span></div>
     </div>` + state.wallpapers.map((w) => `
     <div class="wp ${w.projectFile === sel ? 'sel' : ''}" data-file="${esc(w.projectFile)}" title="${esc(w.source === 'local' ? w.projectFile : w.title)}">
@@ -291,8 +330,12 @@ function renderWallpapers() {
     </div>`).join('');
   $$('#wpGrid .wp').forEach((el) => el.addEventListener('click', () => {
     const w = state.wallpapers.find((x) => x.projectFile === el.dataset.file);
-    state.cur.wallpaper = w ? { projectFile: w.projectFile, title: w.title, preview: w.preview } : null;
-    $$('#wpGrid .wp').forEach((x) => x.classList.toggle('sel', x === el));
+    const pick = w ? { projectFile: w.projectFile, title: w.title, preview: w.preview } : null;
+    if (!mon) t.wallpaper = pick;
+    else if (pick) t.wallpapers[state.wpTarget] = pick;
+    else t.wallpapers = Object.fromEntries(Object.entries(t.wallpapers).filter(([k]) => k !== state.wpTarget));
+    t.monitor = '';
+    renderWallpapers();
     changed();
   }));
 }
@@ -453,6 +496,7 @@ function showTab(name) {
   $$('.tab').forEach((x) => x.classList.toggle('on', x.dataset.tab === name));
   if (name === 'caixas') loadBoxes();
   if (name === 'telas') renderScreens();
+  if (name === 'papel') loadScreenList();
   setArranging(name === 'arrumar');
 }
 
@@ -1132,7 +1176,7 @@ function renderPreview() {
   // A janela do editor ganha o destaque do tema escolhido.
   document.documentElement.style.setProperty('--accent', c.accent);
   document.documentElement.style.setProperty('--accent-text', textOn(c.accent));
-  $('#pvBg').style.backgroundImage = t.wallpaper?.preview ? `url('${fileUrl(t.wallpaper.preview)}')` : '';
+  $('#pvBg').style.backgroundImage = themeWp(t)?.preview ? `url('${fileUrl(themeWp(t).preview)}')` : '';
 
   renderSideIcons(t.links);
   renderLayoutPreview();

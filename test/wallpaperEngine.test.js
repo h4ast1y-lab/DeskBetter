@@ -97,3 +97,21 @@ test('localItem: arquivo que o Wallpaper Engine não abre fica de fora', async (
   fs.writeFileSync(path.join(f.files, 'CLIPE.MP4'), '');
   assert.equal((await localItem(path.join(f.files, 'CLIPE.MP4')))?.type, 'video');
 });
+
+test('aplica os papéis de parede de todos os monitores, em ordem', async () => {
+  const { wallpaperPlan, applyThemeWallpapers } = require('../src/wallpaperEngine');
+  const w = (n) => ({ projectFile: `C:/${n}.json`, title: n });
+  const theme = { wallpaper: w('todos'), monitor: '', wallpapers: { 1: w('dois'), 0: w('um'), 3: w('sumiu') } };
+  assert.deepEqual(wallpaperPlan(theme).map((p) => [p.title, p.monitor]), [['todos', ''], ['um', 0], ['dois', 1], ['sumiu', 3]]);
+  const sent = []; const steps = [];
+  const n = await applyThemeWallpapers(theme, {
+    gap: 0, exists: (f) => !f.includes('sumiu'),
+    apply: async (f, m) => { sent.push([f, m]); },
+    log: (ok, text) => steps.push([ok, text]),
+  });
+  assert.equal(n, 4);
+  assert.deepEqual(sent, [['C:/todos.json', ''], ['C:/um.json', 0], ['C:/dois.json', 1]]);
+  assert.deepEqual(steps.map((s) => s[0]), [true, true, true, false]);
+  assert.match(steps[2][1], /monitor 2/);
+  assert.equal(wallpaperPlan({ wallpapers: {} }).length, 0);
+});

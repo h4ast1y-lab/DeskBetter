@@ -86,3 +86,19 @@ test('temas ficam nos dados do app: a pasta do app só dá os temas de partida, 
   assert.deepEqual(createThemeStore({ dir, seedDir }).list().map((t) => t.id).sort(), ['rei-ayanami', 'rei-ayanami-2']);
   assert.ok(!fs.readdirSync(dir).some((f) => f.endsWith('.tmp')));
 });
+
+test('papel de parede por monitor: tema antigo com monitor vira entrada daquele monitor', () => {
+  const wp = { projectFile: 'C:/a/project.json', title: 'A', preview: 'C:/a/p.jpg' };
+  const old = normalize({ wallpaper: wp, monitor: '1' });
+  assert.equal(old.wallpaper, null);
+  assert.deepEqual(old.wallpapers, { 1: wp });
+  assert.equal(old.monitor, '');
+  const plain = normalize({ wallpaper: wp, monitor: '' });
+  assert.deepEqual(plain.wallpaper, wp);
+  assert.deepEqual(plain.wallpapers, {});
+  const mixed = normalize({ wallpapers: { 0: wp, x: wp, 2: null, '01': wp } });
+  assert.deepEqual(Object.keys(mixed.wallpapers), ['0', '1']);
+  const { themeWallpaper, themePreview } = require('../src/themes');
+  assert.equal(themePreview(old), 'C:/a/p.jpg');
+  assert.equal(themeWallpaper(normalize({})), null);
+});

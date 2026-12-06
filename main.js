@@ -1,6 +1,5 @@
 // Vitral: personalização da área de trabalho do Windows. Este arquivo monta as partes e diz em que
 // ordem elas começam; cada parte mora em src/ (o README explica onde fica cada coisa).
-const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 const { app, dialog, shell } = require('electron');
@@ -110,8 +109,7 @@ async function restoreActiveTheme() {
 function reapplyWallpaper() {
   setTimeout(() => {
     const theme = activeTheme();
-    const file = theme?.wallpaper?.projectFile;
-    if (file && fs.existsSync(file)) we.applyWallpaper(file, theme.monitor).catch(() => {});
+    if (theme) we.applyThemeWallpapers(theme).catch(() => {});
   }, 3000);
 }
 

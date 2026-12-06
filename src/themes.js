@@ -21,8 +21,10 @@ function defaults() {
   return {
     name: 'Novo tema',
     clock24: true,
-    wallpaper: null, // { projectFile, title, preview }
-    monitor: '',
+    wallpaper: null, // { projectFile, title, preview }: o de todos os monitores
+    // Um papel de parede próprio para cada monitor ("0", "1"...: número do monitor no Wallpaper Engine).
+    wallpapers: {},
+    monitor: '', // só temas antigos: o monitor do "wallpaper" (vira uma entrada de "wallpapers")
     // mode: 'none' = widgets do Vitral; 'layout' = carregar um layout existente do Rainmeter
     rainmeter: { mode: 'none', layout: '' },
     colors: { accent: '#8b7cf6', glass: '#ffffff', glassAlpha: 70, text: '#1e1e2a', card: '#1c1c22', cardText: '#ffffff' },
@@ -51,6 +53,33 @@ function iconSizeOf(v = 'medio') {
   return typeof v === 'string' && Object.hasOwn(ICON.presets, v) ? v : iconPixels(v);
 }
 
+const isWp = (w) => !!w && typeof w === 'object' && typeof w.projectFile === 'string' && w.projectFile !== '';
+
+// Papéis de parede: o de todos os monitores e um por monitor. Um tema antigo com "monitor" escolhido
+// passa o seu papel de parede para aquele monitor, que é o mesmo que ele já fazia.
+function normalizeWallpapers(t) {
+  let wallpaper = isWp(t.wallpaper) ? t.wallpaper : null;
+  const wallpapers = {};
+  for (const [k, w] of Object.entries(t.wallpapers && typeof t.wallpapers === 'object' ? t.wallpapers : {})) {
+    if (/^\d+$/.test(k) && isWp(w)) wallpapers[String(Number(k))] = w;
+  }
+  const m = String(t.monitor ?? '');
+  if (wallpaper && /^\d+$/.test(m)) {
+    if (!wallpapers[m]) wallpapers[m] = wallpaper;
+    wallpaper = null;
+  }
+  return { wallpaper, wallpapers, monitor: '' };
+}
+
+// A imagem que representa o tema: a de todos os monitores ou, sem ela, a do primeiro monitor.
+function themeWallpaper(t) {
+  if (t?.wallpaper?.projectFile) return t.wallpaper;
+  const by = t?.wallpapers || {};
+  const k = Object.keys(by).sort((a, b) => a - b)[0];
+  return k === undefined ? null : by[k];
+}
+const themePreview = (t) => themeWallpaper(t)?.preview || null;
+
 // Completa um tema com os valores padrão que faltarem e migra temas do v1
 // (widgets do Rainmeter e dock própria saíram no v2).
 function normalize(t) {
@@ -71,6 +100,7 @@ function normalize(t) {
     desktopSizes: normalizeSizes(t.desktopSizes),
     widgetPositions: normalizePositions(t.widgetPositions),
     screens: normalizeScreens(t.screens),
+    ...normalizeWallpapers(t),
   };
 }
 
@@ -127,4 +157,4 @@ function createThemeStore({ dir, seedDir }) {
   return { dir, list, get, save, remove };
 }
 
-module.exports = { createThemeStore, defaults, normalize, isThemeId };
+module.exports = { createThemeStore, defaults, normalize, isThemeId, themeWallpaper, themePreview };

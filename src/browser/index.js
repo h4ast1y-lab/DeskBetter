@@ -10,6 +10,7 @@ const PF = require('./profile');
 const { chromeTheme, folderName } = require('./chromeTheme');
 const { hex, themePalette } = require('../color');
 const store = require('../store');
+const { themePreview } = require('../themes');
 const { pageUrl } = require('../app/protocols');
 const { brandWindow } = require('../app/identity');
 
@@ -93,7 +94,7 @@ function createBrowser({ preload, icon, getTheme }) {
   }
   const backgroundSource = () => {
     const { bg } = config().look;
-    return bg === 'foto' ? photoFile() : bg === 'tema' ? getTheme()?.wallpaper?.preview : null;
+    return bg === 'foto' ? photoFile() : bg === 'tema' ? themePreview(getTheme()) : null;
   };
 
   // Fundo da nova aba, no máximo 2560 px.

@@ -126,4 +126,33 @@ function applyWallpaper(projectFile, monitor = null) {
   });
 }
 
-module.exports = { findInstall, listWallpapers, applyWallpaper, localFiles, localItem };
+// O que aplicar de um tema, em ordem: primeiro o de todos os monitores, depois o de cada monitor
+// (que fica por cima do primeiro naquele monitor).
+function wallpaperPlan(theme) {
+  const plan = [];
+  if (theme?.wallpaper?.projectFile) plan.push({ ...theme.wallpaper, monitor: theme.monitor ?? null });
+  const by = theme?.wallpapers || {};
+  for (const k of Object.keys(by).sort((a, b) => a - b)) {
+    if (by[k]?.projectFile) plan.push({ ...by[k], monitor: Number(k) });
+  }
+  return plan;
+}
+
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Aplica todos os papéis de parede do tema, um de cada vez: cada comando vai para o mesmo
+// Wallpaper Engine, e o primeiro pode estar abrindo o programa.
+async function applyThemeWallpapers(theme, { log = () => {}, apply = applyWallpaper, exists = fs.existsSync, gap = 1500 } = {}) {
+  const plan = wallpaperPlan(theme);
+  const where = (m) => (m === null || m === undefined || m === '' ? '' : ` (monitor ${Number(m) + 1})`);
+  let sent = 0;
+  for (const wp of plan) {
+    if (!exists(wp.projectFile)) { log(false, `Papel de parede não encontrado: ${wp.title}${where(wp.monitor)}`); continue; }
+    if (sent++) await pause(gap);
+    try { await apply(wp.projectFile, wp.monitor); log(true, `Papel de parede: ${wp.title}${where(wp.monitor)}`); }
+    catch (e) { log(false, `Wallpaper Engine: ${e.message}`); }
+  }
+  return plan.length;
+}
+
+module.exports = { findInstall, listWallpapers, applyWallpaper, applyThemeWallpapers, wallpaperPlan, localFiles, localItem };
