@@ -10,10 +10,12 @@ As **caixas** de vidro, no alto da tela, organizam os ícones da área de trabal
 
 ## Abrir
 
-O Vitral abre sozinho quando você entra na conta, só na bandeja (perto do relógio), sem a janela do editor. Para abrir (ou reabrir se você tiver fechado pelo **Sair**), dê dois cliques em **`Vitral.exe`** (ou rode `npm start` na pasta do projeto):
+O Vitral abre sozinho quando você entra na conta, só na bandeja (perto do relógio), sem a janela do editor. Para abrir (ou reabrir se você tiver fechado pelo **Sair**), use o atalho **Vitral** do Menu Iniciar ou da Área de Trabalho (ou rode `npm start` na pasta do projeto):
 
-- Se o Vitral já estiver rodando na bandeja, `Vitral.exe` traz a janela do editor para frente.
-- Se o Vitral estiver fechado, `Vitral.exe` inicia o app novamente.
+- Se o Vitral já estiver rodando na bandeja, o atalho traz a janela do editor para frente.
+- Se o Vitral estiver fechado, o atalho inicia o app novamente.
+
+Os atalhos abrem o `electron.exe` da pasta do app direto, e o próprio Vitral os cria e conserta a cada abertura (o da Área de Trabalho só na primeira vez; se você apagar, ele não volta). O `Vitral.exe` antigo não é mais necessário: por ser um programa caseiro sem assinatura digital, o Microsoft Defender o confunde com vírus e o apaga (falso positivo).
 
 ## Instalar em outro PC (`VitralSetup.exe`)
 
@@ -127,6 +129,7 @@ Com "Efeitos de transparência" desligado nas Configurações do Windows (ou no 
 | Ícones dos itens das caixas | `%APPDATA%\vitral\icon-cache\items\` (um PNG por item; pode apagar, eles são refeitos) |
 | Aviso de "ícones escondidos" | `%APPDATA%\vitral\icones-escondidos.flag` (o vigia usa para devolver os ícones) |
 | Atalho de início | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\Vitral.lnk` |
+| Atalhos para abrir | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Vitral.lnk` e `Vitral.lnk` na Área de Trabalho |
 | Seu layout antigo do Rainmeter | `%APPDATA%\Rainmeter\Layouts\Antes do Vitral` |
 | Dados do iTop (intactos) | `%LOCALAPPDATA%\iTop Easy Desktop\` |
 
@@ -147,7 +150,7 @@ Processo principal (Node/Electron):
 - `src/browser/`: o navegador do Vitral (LibreWolf: achar, baixar, perfil gerado, tema para Brave/Helium)
 - `src/wallpaperEngine.js` e `src/wallpaperPreview.js`: papéis de parede e as prévias deles; `src/rainmeter.js`: layouts do Rainmeter
 - `src/psLoop.js`: os scripts do PowerShell que ficam rodando (`media.ps1`: o que está tocando; `system.ps1`: desempenho; `procs.ps1`: processos), usados por `media.js`, `system.js` e `procs.js`
-- `src/watchdog.js`: o vigia que devolve os ícones se o Vitral cair; `src/startup.js`: o atalho de início com o Windows
+- `src/watchdog.js`: o vigia que devolve os ícones se o Vitral cair; `src/startup.js`: o atalho de início com o Windows e os atalhos "Vitral" do Iniciar e da Área de Trabalho
 - `src/native/win32.js`: chamadas ao Windows (koffi); `src/native/shellImage.js`: ícones e miniaturas como o Explorador mostra
 
 Páginas (todas abertas por `vitral://app/`):

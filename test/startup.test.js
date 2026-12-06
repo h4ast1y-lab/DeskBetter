@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { createStartup } = require('../src/startup');
+const { createStartup, createLaunchShortcuts } = require('../src/startup');
 
 // Caminhos tão longos quanto os reais (a pasta da sessão do app): o comando inteiro passaria de
 // 260 caracteres, o limite da chave Run do Windows.
@@ -77,4 +77,49 @@ test('início: quem já estava ligado pela entrada antiga passa para o atalho', 
   assert.equal(startup.isOn(), true);
   assert.equal(calls.shortcuts.length, 1);
   assert.equal(calls.legacyRemoved, 1);
+});
+
+function setupLaunch() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vitral-atalhos-'));
+  const menuDir = path.join(root, 'Programs');
+  const desktopDir = path.join(root, 'Desktop');
+  fs.mkdirSync(desktopDir);
+  const icon = String.raw`${appPath}\installer\vitral.ico`;
+  const written = [];
+  const shortcuts = createLaunchShortcuts({
+    menuDir, desktopDir, execPath, appPath, icon,
+    writeShortcut: (file, operation, options) => {
+      written.push({ file, operation, options });
+      fs.writeFileSync(file, JSON.stringify(options));
+      return true;
+    },
+  });
+  return { shortcuts, menuDir, desktopDir, icon, written };
+}
+
+test('atalhos: na primeira vez cria "Vitral" no Iniciar e na Área de Trabalho, direto no electron.exe', () => {
+  const { shortcuts, menuDir, desktopDir, icon, written } = setupLaunch();
+  shortcuts.ensure({ firstRun: true });
+  const options = { target: execPath, args: `"${appPath}"`, cwd: appPath, description: 'Abrir o Vitral', icon, iconIndex: 0 };
+  assert.deepEqual(written, [
+    { file: path.join(menuDir, 'Vitral.lnk'), operation: 'create', options },
+    { file: path.join(desktopDir, 'Vitral.lnk'), operation: 'create', options },
+  ]);
+});
+
+test('atalhos: depois, o da Área de Trabalho apagado pelo usuário não volta; o do Iniciar é refeito', () => {
+  const { shortcuts, menuDir, desktopDir, written } = setupLaunch();
+  shortcuts.ensure({ firstRun: true });
+  fs.rmSync(path.join(desktopDir, 'Vitral.lnk'));
+  written.length = 0;
+  shortcuts.ensure();
+  assert.deepEqual(written.map((w) => w.file), [path.join(menuDir, 'Vitral.lnk')]);
+});
+
+test('atalhos: um atalho antigo na Área de Trabalho (do Vitral.exe) é refeito para o electron.exe', () => {
+  const { shortcuts, desktopDir, written } = setupLaunch();
+  fs.writeFileSync(path.join(desktopDir, 'Vitral.lnk'), 'antigo');
+  shortcuts.ensure();
+  assert.equal(written.length, 2);
+  assert.equal(written[1].options.target, execPath);
 });

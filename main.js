@@ -15,7 +15,7 @@ const { createSettings } = require('./src/settings');
 const { createThemeStore, defaults: themeDefaults } = require('./src/themes');
 const { createProfile } = require('./src/profile');
 const { createAgenda } = require('./src/agenda');
-const { createStartup } = require('./src/startup');
+const { createStartup, createLaunchShortcuts } = require('./src/startup');
 const { applyTheme } = require('./src/apply');
 const we = require('./src/wallpaperEngine');
 const rm = require('./src/rainmeter');
@@ -178,6 +178,21 @@ function applyStartDefault() {
   settings.set({ startDefaultApplied: true });
 }
 
+// Atalhos para abrir o Vitral (Iniciar e Área de Trabalho); o da Área de Trabalho nasce uma vez só.
+function ensureLaunchShortcuts() {
+  if (process.platform !== 'win32') return;
+  const firstRun = !settings.get().launchShortcutsCreated;
+  createLaunchShortcuts({
+    menuDir: path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
+    desktopDir: app.getPath('desktop'),
+    execPath: process.execPath,
+    appPath: app.getAppPath(),
+    icon: APP_ICON,
+    writeShortcut: (file, operation, options) => shell.writeShortcutLink(file, operation, options),
+  }).ensure({ firstRun });
+  if (firstRun) settings.set({ launchShortcutsCreated: true });
+}
+
 // ---------- bandeja ----------
 function trayMenu() {
   const s = settings.get();
@@ -283,6 +298,7 @@ app.whenReady().then(async () => {
   });
   await step('ícones do Windows', startIconsGuard);
   await step('iniciar com o Windows', applyStartDefault);
+  await step('atalhos', ensureLaunchShortcuts);
   if (!process.argv.includes('--hidden')) editor.show();
   tray = await step('bandeja', () => createTray({ icon: APP_ICON, onClick: () => editor.show(), template: trayMenu }));
   // Para testes: VITRAL_APPLY=id-do-tema aplica o tema ao abrir e mostra o resultado.
