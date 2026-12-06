@@ -31,6 +31,7 @@ Clique com o botão direito no ícone da bandeja para:
 
 - **Abrir o Vitral**: o editor de temas (abas Geral, Papel de parede, Cores, Widgets, Atalhos, Caixas, Arrumar, Telas e Perfil);
 - **Abrir o navegador** e **Personalizar o navegador…**: o LibreWolf com as cores do tema (veja abaixo);
+- **Abrir o leitor de PDF** (veja abaixo);
 - **Aplicar tema**;
 - **Mostrar ícones do Windows**: desliga as caixas e mostra os ícones normais (a organização continua guardada);
 - **Iniciar com o Windows**: liga ou desliga o atalho de início;
@@ -75,6 +76,17 @@ Clique com o botão direito no ícone da bandeja para:
 - Na aba **Perfil** do editor (ou clicando no seu nome na saudação da área de trabalho) você escolhe o nome e a foto.
 - A foto é recortada ali mesmo: arraste para enquadrar e use a rodinha do mouse para aproximar. Sem foto, aparece a inicial do nome.
 - Vale para todos os temas e muda na hora, sem precisar aplicar o tema.
+
+## Leitor de PDF
+
+A 2ª imagem da galeria abre o **Leitor do Vitral** (dá para trocar a função de cada imagem no editor, aba Geral). O PDF abre do tamanho da tela, sem moldura, sobre uma **mesa infinita** de vidro: arraste a mesa em qualquer lugar vazio (ou com Espaço/botão do meio), aproxime com Ctrl + rodinha.
+
+- **Grifar**: selecione o texto e escolha a cor na bolha (ou tecle 1 a 5); também sublinhar (U) e riscar (S).
+- **Escrever na margem**: puxe o botão **Nota** da bolha até a mesa e solte; nasce um bloquinho de texto ligado ao trecho por uma seta. N faz isso direto, duplo clique na mesa cria uma nota solta e Alt + arrastar numa página puxa uma seta de qualquer ponto. A alça da nota liga uma nota a outra.
+- **Painel** (F9): sumário do PDF, miniaturas das páginas e lista das anotações, com filtro por cor.
+- **Procurar** (Ctrl+F) sem ligar para acentos; **cor da página** normal, sépia ou noite; **modo foco** (F11); **Estante** com os PDFs recentes, que reabrem onde você parou.
+- O PDF original nunca é alterado. **Exportar** gera uma cópia em PDF com os grifos, as notas e as setas (a folha cresce para caber as notas da margem) ou as anotações em texto (.md).
+- Feito com o [pdf.js](https://mozilla.github.io/pdf.js/) (Apache 2.0) e o [pdf-lib](https://pdf-lib.js.org/) (MIT); versões e licenças em `ui/leitor/vendor/LEIAME.md`.
 
 ## Agenda
 
@@ -123,6 +135,7 @@ Com "Efeitos de transparência" desligado nas Configurações do Windows (ou no 
 | Navegador | `%APPDATA%\vitral\navegador.json` (opções) e `%APPDATA%\vitral\librewolf\` (perfil e LibreWolf portátil) |
 | Caixas e posição de cada ícone | `%APPDATA%\vitral\boxes.json` |
 | Tarefas, lembretes e notas | `%APPDATA%\vitral\agenda.json` |
+| Leitor de PDF | `%APPDATA%\vitral\leitor\leitor.json` (estante) e `%APPDATA%\vitral\leitor\anotacoes\` (um arquivo por PDF) |
 | Foto do perfil | `%APPDATA%\vitral\perfil\` (o nome fica em `settings.json`) |
 | Ícones de sites baixados | `%APPDATA%\vitral\icon-cache\` |
 | Prévias dos vídeos e imagens do computador | `%APPDATA%\vitral\icon-cache\wallpapers\` (um JPG por arquivo; pode apagar, elas são refeitas) |
@@ -148,6 +161,7 @@ Processo principal (Node/Electron):
 - `src/profile.js`: nome e foto do perfil; `src/agenda.js`: tarefas, lembretes e notas (repetições, avisos)
 - `src/desktop/`: a área de trabalho: cartões de vidro (`surface`, `glass`), geometria (`layout`, que reexporta `ui/desktopLayout.js`), caixas (`boxes`, `boxStore`, `boxService`, `items`, `itemIcons`, `iconPixels`), barra de sites (`siteIcons`), galeria (`gallery`), importação do iTop (`itopImport`) e proteção dos ícones (`iconsGuard`)
 - `src/browser/`: o navegador do Vitral (LibreWolf: achar, baixar, perfil gerado, tema para Brave/Helium)
+- `src/leitor/`: a janela do leitor de PDF, os arquivos que ela pode abrir e a estante (`dados.js`)
 - `src/wallpaperEngine.js` e `src/wallpaperPreview.js`: papéis de parede e as prévias deles; `src/rainmeter.js`: layouts do Rainmeter
 - `src/psLoop.js`: os scripts do PowerShell que ficam rodando (`media.ps1`: o que está tocando; `system.ps1`: desempenho; `procs.ps1`: processos), usados por `media.js`, `system.js` e `procs.js`
 - `src/watchdog.js`: o vigia que devolve os ícones se o Vitral cair; `src/startup.js`: o atalho de início com o Windows e os atalhos "Vitral" do Iniciar e da Área de Trabalho
@@ -159,6 +173,7 @@ Páginas (todas abertas por `vitral://app/`):
 - `ui/index.html`, `ui/app.js`, `ui/style.css`: o editor de temas; `ui/desktopLayout.js` e `ui/boxesView.js`: as contas da área de trabalho, as mesmas no app e na prévia do editor
 - `ui/desktop/`: a janela anfitriã, os widgets e a agenda grande (`agenda.mjs`, `agenda.css`)
 - `ui/navegador/`: a janela "Navegador do Vitral"
+- `ui/leitor/`: o leitor de PDF: `mesa.mjs` (a mesa infinita e as páginas), `anotar.mjs` (grifos, notas e setas), `painel.mjs`, `busca.mjs`, `leitor.mjs` (liga tudo); contas puras em `lib/` (testadas em `test/leitor.test.mjs`); pdf.js e pdf-lib em `vendor/`
 
 Outros:
 

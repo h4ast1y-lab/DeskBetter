@@ -30,6 +30,7 @@ if (location.protocol === 'vitral:' && location.pathname.startsWith('/desktop/')
       boxMenu: (id) => ipcRenderer.invoke('boxes:boxMenu', id),
       onProfile: (fn) => ipcRenderer.on('desktop:profile', (_e, p) => fn(p)),
       openProfile: () => ipcRenderer.invoke('desktop:openProfile'),
+      openReader: () => ipcRenderer.invoke('leitor:open'),
       agendaRaise: () => ipcRenderer.invoke('agenda:raise'),
       agendaLower: () => ipcRenderer.invoke('agenda:lower'),
       agendaRange: (from, to) => ipcRenderer.invoke('agenda:range', from, to),

@@ -26,6 +26,7 @@ const { readItopBoxes, itopGroups } = require('./src/desktop/itopImport');
 const watchdog = require('./src/watchdog');
 const w32 = require('./src/native/win32');
 const { createBrowser } = require('./src/browser');
+const { createLeitor } = require('./src/leitor');
 
 const UI_DIR = path.join(__dirname, 'ui');
 const PRELOAD = path.join(__dirname, 'preload.js');
@@ -60,6 +61,7 @@ let profile = null; // nome e foto da saudação
 let agenda = null; // agenda.json e lembretes
 let icons = null; // guarda dos ícones do Windows
 let browser = null; // navegador do Vitral (LibreWolf)
+let leitor = null; // leitor de PDF (2ª imagem da galeria)
 let tray = null;
 
 const refreshTray = () => tray?.refresh();
@@ -79,6 +81,7 @@ async function doApply(id) {
   settings.set({ activeTheme: id });
   refreshTray();
   browser?.applyTheme();
+  leitor?.applyTheme();
   editor.send('theme-applied', { id, steps });
   return steps;
 }
@@ -87,7 +90,7 @@ function saveTheme(t) {
   const saved = themes.save(t);
   refreshTray();
   // As cores do navegador seguem o tema ativo: só ele muda o LibreWolf.
-  if (saved.id === settings.get().activeTheme) browser?.applyTheme();
+  if (saved.id === settings.get().activeTheme) { browser?.applyTheme(); leitor?.applyTheme(); }
   return saved;
 }
 
@@ -209,6 +212,7 @@ function trayMenu() {
     { label: 'Abrir o Vitral', click: () => editor.show() },
     { label: 'Abrir o navegador (LibreWolf)', click: () => browser?.open() },
     { label: 'Personalizar o navegador…', click: () => browser?.openSettings() },
+    { label: 'Abrir o leitor de PDF', click: () => leitor?.open() },
     { type: 'separator' },
     { label: 'Aplicar tema', enabled: false },
     ...themes.list().map((t) => ({
@@ -271,6 +275,7 @@ app.whenReady().then(async () => {
     agenda: () => agenda,
     tasksAutoOpen,
     browser: () => browser,
+    leitor: () => leitor,
     wallpapers: () => we.listWallpapers(),
     status: () => ({
       wallpaperEngine: !!we.findInstall(),
@@ -287,6 +292,13 @@ app.whenReady().then(async () => {
     preload: path.join(__dirname, 'src', 'browser', 'preload.js'),
     icon: APP_ICON,
     getTheme: () => activeTheme() || themeDefaults(),
+  });
+  leitor = createLeitor({
+    preload: path.join(__dirname, 'src', 'leitor', 'preload.js'),
+    icon: APP_ICON,
+    dataDir: dataPath('leitor'),
+    getTheme: () => activeTheme() || themeDefaults(),
+    openUrl,
   });
   media.start();
 
@@ -320,7 +332,13 @@ app.whenReady().then(async () => {
   else await step('tema ativo', restoreActiveTheme);
 });
 
-app.on('before-quit', () => {
+app.on('before-quit', (e) => {
+  // O leitor de PDF grava as anotações e a página antes de fechar; depois o Vitral sai.
+  if (leitor?.isOpen()) {
+    e.preventDefault();
+    leitor.close().then(() => app.quit());
+    return;
+  }
   quitting = true;
   media.stop();
   desktop.stopSystem();

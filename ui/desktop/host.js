@@ -192,6 +192,7 @@ function paint(name, spec, widget, extra = {}) {
     // Clique numa imagem da galeria: a função escolhida para aquela posição no editor.
     galleryAction: (action, img) => {
       if (action === 'tarefas') openTasks(img);
+      else if (action === 'leitor') api.desktop.openReader();
       else api.desktop.openGallery();
     },
     // Mouse em cima da janela do calendário: acende o cartão, que fica no palco.

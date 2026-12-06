@@ -102,3 +102,16 @@ test('papel de parede por monitor: tema antigo com monitor vira entrada daquele 
   assert.equal(themePreview(old), 'C:/a/p.jpg');
   assert.equal(themeWallpaper(normalize({})), null);
 });
+
+test('galeria: a 2ª imagem abre o leitor de PDF; tema antigo migra uma vez e depois respeita a escolha', () => {
+  assert.deepEqual(defaults().galleryActions, ['tarefas', 'leitor', 'pasta', 'pasta']);
+  // Tema salvo antes do leitor: a 2ª, que só abria a pasta, vira o leitor.
+  const antigo = normalize({ galleryActions: ['tarefas', 'pasta', 'pasta', 'tarefas'] });
+  assert.deepEqual(antigo.galleryActions, ['tarefas', 'leitor', 'pasta', 'tarefas']);
+  assert.equal(antigo.galleryActionsV, 2);
+  // Depois de migrado, se o usuário voltar a 2ª para a pasta, fica a pasta.
+  const escolhido = normalize({ ...antigo, galleryActions: ['tarefas', 'pasta', 'leitor', 'pasta'] });
+  assert.deepEqual(escolhido.galleryActions, ['tarefas', 'pasta', 'leitor', 'pasta']);
+  // Função desconhecida volta ao padrão da posição.
+  assert.deepEqual(normalize({ galleryActionsV: 2, galleryActions: ['x', 'y', 'leitor', null] }).galleryActions, ['tarefas', 'leitor', 'leitor', 'pasta']);
+});

@@ -46,15 +46,19 @@ function defaults() {
     ],
     galleryFolder: path.join(HOME, 'Pictures'),
     // O que cada imagem da galeria faz ao ser clicada, pela posição (1ª a 4ª): GALLERY_ACTIONS.
-    galleryActions: ['tarefas', 'pasta', 'pasta', 'pasta'],
+    galleryActions: ['tarefas', 'leitor', 'pasta', 'pasta'],
+    galleryActionsV: 2, // 2: a 2ª imagem passou a abrir o leitor de PDF (dez/2026)
     tasksAutoOpen: true, // bloco de tarefas do dia abre sozinho na primeira vez do dia
   };
 }
 
-const GALLERY_ACTIONS = ['pasta', 'tarefas'];
-function normalizeGalleryActions(a) {
+const GALLERY_ACTIONS = ['pasta', 'tarefas', 'leitor'];
+function normalizeGalleryActions(a, versao) {
   const d = defaults().galleryActions;
-  return d.map((def, i) => (Array.isArray(a) && GALLERY_ACTIONS.includes(a[i]) ? a[i] : def));
+  const out = d.map((def, i) => (Array.isArray(a) && GALLERY_ACTIONS.includes(a[i]) ? a[i] : def));
+  // Temas de antes do leitor: a 2ª imagem, se só abria a pasta, passa a abrir o leitor (uma vez).
+  if (versao !== 2 && out[1] === 'pasta') out[1] = 'leitor';
+  return out;
 }
 
 // Tamanho dos ícones das caixas: um nome antigo ('medio'...) continua como está; o resto vira pixels válidos.
@@ -109,7 +113,8 @@ function normalize(t) {
     desktopSizes: normalizeSizes(t.desktopSizes),
     widgetPositions: normalizePositions(t.widgetPositions),
     screens: normalizeScreens(t.screens),
-    galleryActions: normalizeGalleryActions(t.galleryActions),
+    galleryActions: normalizeGalleryActions(t.galleryActions, t.galleryActionsV),
+    galleryActionsV: 2,
     tasksAutoOpen: t.tasksAutoOpen !== false,
     ...normalizeWallpapers(t),
   };

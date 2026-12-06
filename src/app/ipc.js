@@ -3,8 +3,8 @@
 // - editor: a janela do editor de temas;
 // - host: o anfitrião invisível dos cartões da área de trabalho;
 // - vitral: os dois.
-// Pedido de qualquer outra página recebe null. A janela do navegador tem um canal próprio,
-// com a lista de comandos dela (src/browser/index.js).
+// Pedido de qualquer outra página recebe null. As janelas do navegador e do leitor de PDF têm um
+// canal próprio, com a lista de comandos delas (src/browser/index.js, src/leitor/index.js).
 const { ipcMain, dialog, shell } = require('electron');
 const { toWebUrl } = require('../desktop/safe');
 const { siteIcon } = require('../desktop/siteIcons');
@@ -110,6 +110,7 @@ function registerIpc(v) {
   });
   // Clique na pílula da saudação: abre o editor na aba Perfil.
   handle('desktop:openProfile', 'host', () => v.editor.openTab({ tab: 'perfil' }));
+  handle('leitor:open', 'host', () => { v.leitor()?.open(); });
   handle('system:now', 'host', () => v.desktop.systemNow());
   handle('system:procsWatch', 'host', (on) => { v.desktop.watchProcs(!!on); });
   handle('system:kill', 'host', (name) => v.desktop.killProcess(name));

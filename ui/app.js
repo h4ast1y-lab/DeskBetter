@@ -164,11 +164,11 @@ function renderLayouts() {
 }
 
 // Funções das imagens da galeria, pela posição (a galeria mostra as 4 mais recentes da pasta).
-const GALLERY_ACTIONS = [['pasta', 'Abrir a pasta'], ['tarefas', 'Tarefas do dia']];
+const GALLERY_ACTIONS = [['pasta', 'Abrir a pasta'], ['tarefas', 'Tarefas do dia'], ['leitor', 'Leitor de PDF']];
 const GALLERY_SLOTS = ['1ª imagem (em cima, à esquerda)', '2ª imagem (em cima, à direita)', '3ª imagem (embaixo, à esquerda)', '4ª imagem (embaixo, à direita)'];
 function renderGalleryActions() {
   const t = state.cur;
-  const acts = t.galleryActions || ['tarefas', 'pasta', 'pasta', 'pasta'];
+  const acts = t.galleryActions || ['tarefas', 'leitor', 'pasta', 'pasta'];
   $('#galFuncs').innerHTML = GALLERY_SLOTS.map((label, i) => `
     <label>${label}<select data-i="${i}">${GALLERY_ACTIONS.map(([v, l]) => `<option value="${v}" ${acts[i] === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`).join('');
   $$('#galFuncs select').forEach((sel) => sel.addEventListener('change', () => {

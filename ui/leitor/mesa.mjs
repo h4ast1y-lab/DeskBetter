@@ -1,0 +1,558 @@
+// A mesa: as páginas do PDF empilhadas no meio de um "mundo" que anda (arrastar, roda do mouse) e
+// muda de zoom (Ctrl+roda), como um quadro solto sobre uma mesa sem fim. Desenha só as páginas
+// perto da tela, na resolução do zoom, e põe por cima a camada de texto (para selecionar e grifar) e
+// os links do PDF.
+import * as pdfjs from './vendor/pdfjs/pdf.min.mjs';
+import { U, empilhar, paginaEm, zoomEm, limitarZoom } from './lib/geom.mjs';
+
+const BASE = new URL('./vendor/pdfjs/', import.meta.url).href;
+pdfjs.GlobalWorkerOptions.workerSrc = `${BASE}pdf.worker.min.mjs`;
+
+const MAX_PIXELS = 16e6; // por página desenhada (a imagem não passa disso, mesmo com muito zoom)
+const GAP = 28; // espaço entre as páginas, em px do mundo
+const TOPO = 66; // a barra de cima ocupa isto da tela
+
+// Abre os bytes de um PDF. pedirSenha(motivo) devolve a senha ou null (desistiu).
+export async function carregarPdf(bytes, pedirSenha) {
+  const tarefa = pdfjs.getDocument({
+    data: bytes,
+    cMapUrl: `${BASE}cmaps/`,
+    cMapPacked: true,
+    standardFontDataUrl: `${BASE}standard_fonts/`,
+    wasmUrl: `${BASE}wasm/`,
+    iccUrl: `${BASE}iccs/`,
+    isEvalSupported: false,
+    enableXfa: false,
+  });
+  tarefa.onPassword = async (responder, motivo) => {
+    const senha = await pedirSenha(motivo === pdfjs.PasswordResponses.INCORRECT_PASSWORD ? 'errada' : 'pedir');
+    if (senha === null) tarefa.destroy();
+    else responder(senha);
+  };
+  return tarefa.promise;
+}
+
+export function criarMesa({ mesa, mundo, folhas, limitesExtras = () => null, onVista = () => {}, onLink = () => {}, onPaginaPronta = () => {}, onTexto = () => {} }) {
+  let pdf = null;
+  let pags = [];
+  const v = { x: 0, y: 0, z: 1 };
+  let W = mesa.clientWidth;
+  let H = mesa.clientHeight;
+  const dpr = () => window.devicePixelRatio || 1;
+  const textos = new Map(); // página -> TextContent
+  let geracao = 0; // muda a cada PDF aberto (respostas atrasadas do anterior são ignoradas)
+
+  // ---------- abrir e fechar ----------
+  async function abrir(doc) {
+    fechar();
+    const g = ++geracao;
+    pdf = doc;
+    const n = doc.numPages;
+    const proxies = [];
+    for (let i = 0; i < n; i += 64) {
+      proxies.push(...await Promise.all(Array.from({ length: Math.min(64, n - i) }, (_, k) => doc.getPage(i + k + 1))));
+      if (g !== geracao) return false;
+    }
+    const medidas = proxies.map((p) => {
+      const vp = p.getViewport({ scale: 1 });
+      return { w: vp.width, h: vp.height };
+    });
+    const layout = empilhar(medidas, GAP);
+    pags = proxies.map((proxy, i) => {
+      const el = document.createElement('div');
+      el.className = 'pagina';
+      el.dataset.i = String(i);
+      const L = layout[i];
+      Object.assign(el.style, { left: `${L.x}px`, top: `${L.y}px`, width: `${L.w}px`, height: `${L.h}px` });
+      const num = document.createElement('div');
+      num.className = 'numero';
+      num.textContent = String(i + 1);
+      const grifos = document.createElement('div');
+      grifos.className = 'grifos';
+      const achados = document.createElement('div');
+      achados.className = 'achados';
+      el.append(num, grifos, achados);
+      return {
+        i, el, proxy, ...L, pt: medidas[i], view: [...proxy.view], rotate: proxy.rotate,
+        grifos, achados, canvas: null, escala: 0, tarefa: null, texto: null, textoPronto: null, links: null,
+      };
+    });
+    folhas.replaceChildren(...pags.map((p) => p.el));
+    return true;
+  }
+
+  function fechar() {
+    geracao++;
+    for (const p of pags) {
+      p.tarefa?.cancel();
+      p.texto?.cancel();
+    }
+    pags = [];
+    textos.clear();
+    folhas.replaceChildren();
+    fila.clear();
+    pdf = null;
+  }
+
+  // ---------- vista ----------
+  let tMovendo = null;
+  let quadro = null;
+  function aplicar({ semLimite = false } = {}) {
+    if (!semLimite) limitar();
+    mundo.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.z})`;
+    mundo.classList.add('movendo');
+    clearTimeout(tMovendo);
+    tMovendo = setTimeout(() => { mundo.classList.remove('movendo'); atualizar(); }, 180);
+    let grade = 28 * v.z;
+    while (grade < 14) grade *= 4;
+    mesa.style.setProperty('--grade', `${grade}px`);
+    mesa.style.setProperty('--gx', `${v.x % grade}px`);
+    mesa.style.setProperty('--gy', `${v.y % grade}px`);
+    if (!quadro) {
+      quadro = requestAnimationFrame(() => {
+        quadro = null;
+        atualizar({ rapido: true });
+        onVista(v);
+      });
+    }
+  }
+
+  // A mesa não deixa o PDF (e as notas) sumirem de vez: sempre sobra um pedaço na tela.
+  function limites() {
+    if (!pags.length) return null;
+    const ult = pags[pags.length - 1];
+    let x1 = Math.min(...pags.map((p) => p.x));
+    let x2 = Math.max(...pags.map((p) => p.x + p.w));
+    let y1 = 0;
+    let y2 = ult.y + ult.h;
+    const e = limitesExtras();
+    if (e) { x1 = Math.min(x1, e.x1); x2 = Math.max(x2, e.x2); y1 = Math.min(y1, e.y1); y2 = Math.max(y2, e.y2); }
+    return { x1, x2, y1, y2 };
+  }
+  function limitar(alvo = v) {
+    const L = limites();
+    if (!L) return alvo;
+    const z = alvo.z;
+    alvo.x = Math.min(-L.x1 * z + 0.75 * W, Math.max(-L.x2 * z + 0.25 * W, alvo.x));
+    alvo.y = Math.min(-L.y1 * z + 0.6 * H, Math.max(-L.y2 * z + 0.4 * H, alvo.y));
+    return alvo;
+  }
+
+  // Rolagem suave (roda do mouse, teclas): anda até o alvo em alguns quadros.
+  let alvoRolagem = null;
+  let animando = false;
+  function rolar(dx, dy, suave = true) {
+    if (!suave) {
+      alvoRolagem = null;
+      v.x += dx;
+      v.y += dy;
+      aplicar();
+      return;
+    }
+    const base = alvoRolagem || { x: v.x, y: v.y, z: v.z };
+    alvoRolagem = limitar({ x: base.x + dx, y: base.y + dy, z: v.z });
+    if (!animando) { animando = true; requestAnimationFrame(passo); }
+  }
+  function passo() {
+    if (!alvoRolagem) { animando = false; return; }
+    const k = 0.3;
+    v.x += (alvoRolagem.x - v.x) * k;
+    v.y += (alvoRolagem.y - v.y) * k;
+    if (Math.abs(alvoRolagem.x - v.x) < 0.5 && Math.abs(alvoRolagem.y - v.y) < 0.5) {
+      v.x = alvoRolagem.x;
+      v.y = alvoRolagem.y;
+      alvoRolagem = null;
+    }
+    aplicar();
+    requestAnimationFrame(passo);
+  }
+  const pararRolagem = () => { alvoRolagem = null; };
+
+  function zoom(z, ponto = { x: W / 2, y: H / 2 }) {
+    pararRolagem();
+    Object.assign(v, zoomEm(v, z, ponto));
+    aplicar();
+  }
+
+  // Animação curta entre duas vistas (ir para uma página, ajustar zoom).
+  let animVista = null;
+  function irVista(alvo, ms = 260) {
+    pararRolagem();
+    limitar(alvo);
+    if (animVista) cancelAnimationFrame(animVista.raf);
+    if (ms <= 0) { Object.assign(v, alvo); aplicar(); return; }
+    const de = { ...v };
+    const t0 = performance.now();
+    const ease = (t) => 1 - (1 - t) ** 3;
+    // Zoom interpola em escala logarítmica e o ponto do mundo no centro da tela segue em linha reta.
+    const cDe = { x: (W / 2 - de.x) / de.z, y: (H / 2 - de.y) / de.z };
+    const cAte = { x: (W / 2 - alvo.x) / alvo.z, y: (H / 2 - alvo.y) / alvo.z };
+    const frame = (t) => {
+      const k = ease(Math.min(1, (t - t0) / ms));
+      const z = Math.exp(Math.log(de.z) + (Math.log(alvo.z) - Math.log(de.z)) * k);
+      const cx = cDe.x + (cAte.x - cDe.x) * k;
+      const cy = cDe.y + (cAte.y - cDe.y) * k;
+      Object.assign(v, { z, x: W / 2 - cx * z, y: H / 2 - cy * z });
+      aplicar({ semLimite: true });
+      if (k < 1) animVista.raf = requestAnimationFrame(frame);
+      else { Object.assign(v, alvo); aplicar(); animVista = null; }
+    };
+    animVista = { raf: requestAnimationFrame(frame) };
+  }
+
+  // Zoom de leitura: a página larga o bastante para ler, com espaço nas margens para as notas.
+  function zoomLeitura(i = paginaAtual()) {
+    const p = pags[i];
+    if (!p) return 1;
+    return limitarZoom(Math.min(Math.max(W * 0.56, Math.min(W - 120, 760)), 1100) / p.w);
+  }
+  const zoomLargura = (i = paginaAtual()) => (pags[i] ? limitarZoom((W - 120) / pags[i].w) : 1);
+  const zoomPagina = (i = paginaAtual()) => (pags[i] ? limitarZoom(Math.min((H - TOPO - 24) / pags[i].h, (W - 80) / pags[i].w)) : 1);
+
+  // Vista que mostra a página i (ou um ponto dela, em pt) logo abaixo da barra, centrada na horizontal.
+  function vistaDaPagina(i, { z = v.z, yPt = null, xPt = null, centroY = false } = {}) {
+    const p = pags[Math.max(0, Math.min(pags.length - 1, i))];
+    if (!p) return { ...v };
+    const wy = p.y + (yPt ?? 0) * U;
+    const x = xPt === null ? W / 2 - (p.x + p.w / 2) * z : W / 2 - (p.x + xPt * U) * z;
+    const y = centroY ? H / 2 - wy * z : TOPO + 8 - wy * z;
+    return { z, x, y };
+  }
+  const irPara = (i, opts = {}) => irVista(vistaDaPagina(i, opts), opts.ms ?? 260);
+
+  // Para salvar e voltar: página do topo da tela, ponto dela (pt) e zoom.
+  function vistaAtual() {
+    if (!pags.length) return null;
+    const wy = (TOPO + 8 - v.y) / v.z;
+    const i = paginaEm(pags, wy);
+    const p = pags[i];
+    return { pagina: i, y: Math.round(((wy - p.y) / U) * 10) / 10, z: Math.round(v.z * 1000) / 1000, x: Math.round(((W / 2 - v.x) / v.z) * 10) / 10 };
+  }
+  function restaurar(vista) {
+    const i = Math.max(0, Math.min(pags.length - 1, Number(vista?.pagina) || 0));
+    const z = Number.isFinite(vista?.z) ? limitarZoom(vista.z) : zoomLeitura(i);
+    const alvo = vistaDaPagina(i, { z, yPt: Number(vista?.y) || 0 });
+    if (Number.isFinite(vista?.x)) alvo.x = W / 2 - vista.x * z;
+    Object.assign(v, alvo);
+    aplicar();
+  }
+
+  // Página que está sendo lida: a que ocupa a altura de leitura (um terço da tela).
+  function paginaAtual() {
+    if (!pags.length) return 0;
+    return paginaEm(pags, (H * 0.36 - v.y) / v.z);
+  }
+
+  // ---------- desenhar ----------
+  const fila = new Set();
+  let rodando = 0;
+  function desejada(p) {
+    const s = U * v.z * dpr();
+    const teto = Math.sqrt(MAX_PIXELS / (p.pt.w * p.pt.h));
+    return Math.min(s, teto);
+  }
+  function visiveis(folga) {
+    const y0 = -v.y / v.z - folga * H / v.z;
+    const y1 = (H - v.y) / v.z + folga * H / v.z;
+    const x0 = -v.x / v.z - folga * W / v.z;
+    const x1 = (W - v.x) / v.z + folga * W / v.z;
+    return pags.filter((p) => p.y + p.h >= y0 && p.y <= y1 && p.x + p.w >= x0 && p.x <= x1);
+  }
+
+  function atualizar({ rapido = false } = {}) {
+    if (!pags.length) return;
+    const perto = visiveis(0.6);
+    const ver = new Set(perto);
+    for (const p of perto) {
+      const s = desejada(p);
+      // Durante o movimento só desenha quem ainda não tem imagem; o zoom certo vem quando parar.
+      const precisa = !p.canvas || (!rapido && (p.escala < s * 0.85 || p.escala > s * 1.6));
+      if (precisa && !p.tarefa) fila.add(p);
+      if (!p.texto) desenharTexto(p);
+    }
+    // Longe da tela: solta a imagem e a camada de texto (voltam quando a página chegar perto).
+    const longe = new Set(visiveis(3));
+    for (const p of pags) {
+      if (ver.has(p)) continue;
+      fila.delete(p);
+      if (!longe.has(p)) soltar(p);
+    }
+    tocarFila();
+  }
+
+  function soltar(p) {
+    p.tarefa?.cancel();
+    p.tarefa = null;
+    if (p.canvas) { p.canvas.width = 0; p.canvas.height = 0; p.canvas.remove(); p.canvas = null; p.escala = 0; }
+    if (p.texto) { p.texto.cancel(); p.textoEl?.remove(); p.texto = null; p.textoEl = null; p.textoPronto = null; }
+    if (p.linksEl) { p.linksEl.remove(); p.linksEl = null; }
+    p.el.classList.remove('pronta');
+  }
+
+  function tocarFila() {
+    while (rodando < 2 && fila.size) {
+      // A mais perto do meio da tela primeiro.
+      const meio = (H / 2 - v.y) / v.z;
+      let melhor = null;
+      for (const p of fila) if (!melhor || Math.abs(p.y + p.h / 2 - meio) < Math.abs(melhor.y + melhor.h / 2 - meio)) melhor = p;
+      fila.delete(melhor);
+      rodando++;
+      desenhar(melhor).finally(() => { rodando--; tocarFila(); });
+    }
+  }
+
+  async function desenhar(p) {
+    const g = geracao;
+    const s = desejada(p);
+    const vp = p.proxy.getViewport({ scale: s });
+    const canvas = document.createElement('canvas');
+    canvas.className = 'folha';
+    canvas.width = Math.max(1, Math.floor(vp.width));
+    canvas.height = Math.max(1, Math.floor(vp.height));
+    const tarefa = p.proxy.render({ canvas, viewport: vp, annotationMode: pdfjs.AnnotationMode.ENABLE });
+    p.tarefa = tarefa;
+    try {
+      await tarefa.promise;
+    } catch (err) {
+      canvas.width = 0;
+      if (!(err instanceof pdfjs.RenderingCancelledException)) console.error(`Página ${p.i + 1}: ${err?.message || err}`);
+      return;
+    } finally {
+      if (p.tarefa === tarefa) p.tarefa = null;
+    }
+    if (g !== geracao) return;
+    // Troca a imagem velha pela nova só agora (sem piscar em branco).
+    if (p.canvas) { p.canvas.width = 0; p.canvas.remove(); }
+    p.canvas = canvas;
+    p.escala = s;
+    p.el.prepend(canvas);
+    p.el.classList.add('pronta');
+    onPaginaPronta(p.i);
+  }
+
+  async function textoDe(i) {
+    if (textos.has(i)) return textos.get(i);
+    const g = geracao;
+    const pr = pags[i].proxy.getTextContent().then((t) => {
+      if (g !== geracao) return { items: [] };
+      return t;
+    });
+    textos.set(i, pr);
+    return pr;
+  }
+
+  function desenharTexto(p) {
+    const g = geracao;
+    const el = document.createElement('div');
+    el.className = 'textLayer';
+    p.textoEl = el;
+    const pronto = textoDe(p.i).then(async (conteudo) => {
+      if (g !== geracao || p.textoEl !== el) return null;
+      const layer = new pdfjs.TextLayer({ textContentSource: conteudo, container: el, viewport: p.proxy.getViewport({ scale: U }) });
+      p.texto = layer;
+      await layer.render();
+      const fim = document.createElement('div');
+      fim.className = 'endOfContent';
+      el.append(fim);
+      el.addEventListener('mousedown', () => el.classList.add('selecting'));
+      onTexto(p.i);
+      return layer;
+    }).catch((err) => {
+      if (err?.name !== 'AbortException') console.error(`Texto da página ${p.i + 1}: ${err?.message || err}`);
+      return null;
+    });
+    p.texto = { cancel: () => {} }; // marca que já começou (troca pela camada de verdade)
+    p.textoPronto = pronto;
+    p.el.append(el);
+    desenharLinks(p);
+  }
+
+  async function desenharLinks(p) {
+    const g = geracao;
+    const el = document.createElement('div');
+    el.className = 'links';
+    p.linksEl = el;
+    p.el.append(el);
+    let anots = [];
+    try { anots = await p.proxy.getAnnotations({ intent: 'display' }); } catch { return; }
+    if (g !== geracao || p.linksEl !== el) return;
+    const vp = p.proxy.getViewport({ scale: 1 });
+    for (const a of anots) {
+      if (a.subtype !== 'Link' || (!a.url && !a.dest && !a.unsafeUrl)) continue;
+      const [x1, y1] = vp.convertToViewportPoint(a.rect[0], a.rect[1]);
+      const [x2, y2] = vp.convertToViewportPoint(a.rect[2], a.rect[3]);
+      const link = document.createElement('a');
+      const x = Math.min(x1, x2);
+      const y = Math.min(y1, y2);
+      Object.assign(link.style, {
+        left: `${(x / p.pt.w) * 100}%`, top: `${(y / p.pt.h) * 100}%`,
+        width: `${(Math.abs(x2 - x1) / p.pt.w) * 100}%`, height: `${(Math.abs(y2 - y1) / p.pt.h) * 100}%`,
+      });
+      const url = a.url || a.unsafeUrl || null;
+      link.title = url || 'Ir para o ponto do documento';
+      link.addEventListener('click', (e) => { e.preventDefault(); onLink(url ? { url } : { dest: a.dest }); });
+      el.append(link);
+    }
+  }
+
+  // Ponto de destino de um link interno ou item do sumário: { pagina, yPt }.
+  async function destino(dest) {
+    if (!pdf || !dest) return null;
+    let d = dest;
+    try {
+      if (typeof d === 'string') d = await pdf.getDestination(d);
+      if (!Array.isArray(d)) return null;
+      const ref = d[0];
+      const i = typeof ref === 'object' && ref !== null ? await pdf.getPageIndex(ref) : Number.isInteger(ref) ? ref : null;
+      if (i === null || !pags[i]) return null;
+      const tipo = d[1]?.name;
+      let yPt = null;
+      if (['XYZ', 'FitH', 'FitBH'].includes(tipo)) {
+        const top = tipo === 'XYZ' ? d[3] : d[2];
+        if (Number.isFinite(top)) yPt = pags[i].proxy.getViewport({ scale: 1 }).convertToViewportPoint(0, top)[1];
+      }
+      return { pagina: i, yPt: yPt === null ? null : Math.max(0, yPt - 10) };
+    } catch {
+      return null;
+    }
+  }
+
+  // Miniatura de uma página (painel e estante): canvas com a largura pedida.
+  async function miniatura(i, largura) {
+    const p = pags[i];
+    if (!p) return null;
+    const s = (largura * dpr()) / p.pt.w;
+    const vp = p.proxy.getViewport({ scale: s });
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.floor(vp.width));
+    c.height = Math.max(1, Math.floor(vp.height));
+    await p.proxy.render({ canvas: c, viewport: vp, annotationMode: pdfjs.AnnotationMode.ENABLE }).promise;
+    return c;
+  }
+
+  // ---------- coordenadas ----------
+  const caixaMesa = () => mesa.getBoundingClientRect();
+  function mundoDoCliente(cx, cy) {
+    const r = caixaMesa();
+    return { x: (cx - r.left - v.x) / v.z, y: (cy - r.top - v.y) / v.z };
+  }
+  function clienteDoMundo(x, y) {
+    const r = caixaMesa();
+    return { x: x * v.z + v.x + r.left, y: y * v.z + v.y + r.top };
+  }
+  // Página debaixo de um ponto da tela (-1: mesa vazia).
+  function paginaNoPonto(cx, cy, folga = 0) {
+    const m = mundoDoCliente(cx, cy);
+    const i = paginaEm(pags, m.y);
+    const p = pags[i];
+    return p && m.x >= p.x - folga && m.x <= p.x + p.w + folga && m.y >= p.y - folga && m.y <= p.y + p.h + folga ? i : -1;
+  }
+  // Ponto (pt) da página i que está debaixo de um ponto da tela (pode cair fora da página).
+  function ptDoCliente(i, cx, cy) {
+    const m = mundoDoCliente(cx, cy);
+    const p = pags[i];
+    return { x: (m.x - p.x) / U, y: (m.y - p.y) / U };
+  }
+  const mundoDoPt = (i, x, y) => ({ x: pags[i].x + x * U, y: pags[i].y + y * U });
+
+  // ---------- arrastar a mesa ----------
+  let arrasto = null;
+  let modoMao = false;
+  let espaco = false;
+  mesa.addEventListener('pointerdown', (e) => {
+    if (e.defaultPrevented) return;
+    const t = e.target;
+    if (t.closest('.nota, .links a, .setas .toque')) return;
+    const naPagina = !!t.closest('.pagina');
+    const emTexto = !!t.closest('.textLayer span, .textLayer br');
+    const pan = e.button === 1 || (e.button === 0 && (modoMao || espaco || !naPagina || !emTexto));
+    if (!pan) return;
+    if (e.button === 0 && naPagina && !modoMao && !espaco && e.altKey) return; // Alt+arrastar: seta (anotar.mjs)
+    e.preventDefault();
+    pararRolagem();
+    if (animVista) { cancelAnimationFrame(animVista.raf); animVista = null; }
+    arrasto = { id: e.pointerId, x: e.clientX, y: e.clientY, vx: v.x, vy: v.y, moveu: false };
+    mesa.setPointerCapture(e.pointerId);
+    if (document.activeElement && document.activeElement !== document.body && !document.activeElement.closest?.('.barra')) document.activeElement.blur?.();
+    window.getSelection()?.removeAllRanges();
+  });
+  mesa.addEventListener('pointermove', (e) => {
+    if (!arrasto || e.pointerId !== arrasto.id) return;
+    const dx = e.clientX - arrasto.x;
+    const dy = e.clientY - arrasto.y;
+    if (!arrasto.moveu && Math.hypot(dx, dy) < 3) return;
+    if (!arrasto.moveu) { arrasto.moveu = true; mesa.classList.add('arrastando'); }
+    v.x = arrasto.vx + dx;
+    v.y = arrasto.vy + dy;
+    aplicar();
+  });
+  const fimArrasto = (e) => {
+    if (!arrasto || e.pointerId !== arrasto.id) return;
+    arrasto = null;
+    mesa.classList.remove('arrastando');
+  };
+  mesa.addEventListener('pointerup', fimArrasto);
+  mesa.addEventListener('pointercancel', fimArrasto);
+
+  mesa.addEventListener('wheel', (e) => {
+    if (!pags.length) return;
+    e.preventDefault();
+    const r = caixaMesa();
+    if (e.ctrlKey || e.metaKey) {
+      const f = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.06 : 0.0022));
+      zoom(v.z * f, { x: e.clientX - r.left, y: e.clientY - r.top });
+      return;
+    }
+    let dx = e.deltaX;
+    let dy = e.deltaY;
+    if (e.deltaMode === 1) { dx *= 40; dy *= 40; } else if (e.deltaMode === 2) { dx *= W; dy *= H; }
+    if (e.shiftKey && !dx) { dx = dy; dy = 0; }
+    rolar(-dx, -dy, Math.abs(dy) >= 40 || Math.abs(dx) >= 40);
+  }, { passive: false });
+
+  new ResizeObserver(() => {
+    const nW = mesa.clientWidth;
+    const nH = mesa.clientHeight;
+    if (!nW || !nH) return;
+    // Mantém o mesmo ponto no meio da tela.
+    v.x += (nW - W) / 2;
+    v.y += (nH - H) / 2;
+    W = nW;
+    H = nH;
+    if (pags.length) aplicar();
+  }).observe(mesa);
+
+  return {
+    abrir,
+    fechar,
+    get pdf() { return pdf; },
+    get paginas() { return pags; },
+    get vista() { return { ...v }; },
+    get tamanho() { return { W, H }; },
+    aplicar,
+    rolar,
+    pararRolagem,
+    zoom,
+    irVista,
+    irPara,
+    vistaDaPagina,
+    vistaAtual,
+    restaurar,
+    paginaAtual,
+    zoomLeitura,
+    zoomLargura,
+    zoomPagina,
+    atualizar,
+    textoDe,
+    destino,
+    miniatura,
+    mundoDoCliente,
+    clienteDoMundo,
+    paginaNoPonto,
+    ptDoCliente,
+    mundoDoPt,
+    setMao(on) { modoMao = !!on; mesa.classList.toggle('mao', modoMao); },
+    setEspaco(on) { espaco = !!on; mesa.classList.toggle('espaco', espaco); },
+    get arrastando() { return !!arrasto?.moveu; },
+  };
+}
